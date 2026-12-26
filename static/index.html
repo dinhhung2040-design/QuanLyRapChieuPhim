@@ -1,0 +1,1882 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cinestar Hue — Hệ thống Quản lý Rạp chiếu phim (INF84333)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .seat-btn { transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease; }
+    .seat-btn:not(:disabled):hover { transform: translateY(-2px) scale(1.04); }
+    .screen-curve {
+      height: 10px;
+      border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+      background: linear-gradient(90deg, transparent, #f59e0b, #fbbf24, #f59e0b, transparent);
+      box-shadow: 0 6px 24px rgba(245, 158, 11, 0.45);
+    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: #0f172a; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    @media print {
+      body * { visibility: hidden; }
+      #invoicePrintArea, #invoicePrintArea *, #qrTicketPanel, #qrTicketPanel * { visibility: visible; }
+      #invoicePrintArea, #qrTicketPanel { position: fixed; inset: 0; background: #fff !important; color: #000 !important; padding: 24px; }
+      #qrTicketPanel { display: block !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- LOGIN VIEW -->
+  <div id="loginView" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950/30">
+    <div class="w-full max-w-md bg-slate-900/95 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-12 h-12 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+          <i data-lucide="clapperboard" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-white tracking-tight">Cinestar Huế</h1>
+          <p class="text-xs text-slate-400">Hệ thống Quản lý Rạp chiếu phim · INF84333</p>
+        </div>
+      </div>
+
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-300 mb-1.5">Tên đăng nhập</label>
+          <input id="loginUser" type="text" required value="admin" placeholder="admin hoặc staff"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-amber-500 text-sm" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-300 mb-1.5">Mật khẩu</label>
+          <input id="loginPass" type="password" required value="123" placeholder="123"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-amber-500 text-sm" />
+        </div>
+        <div id="loginError" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2"></div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition cursor-pointer">
+          Đăng nhập hệ thống
+        </button>
+      </form>
+
+      <div class="mt-6 pt-5 border-t border-slate-800">
+        <p class="text-xs text-slate-400 mb-2.5">Đăng nhập nhanh theo vai trò (demo):</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-quick-login="admin" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition cursor-pointer">
+            Quản lý (admin / 123)
+          </button>
+          <button type="button" data-quick-login="staff" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition cursor-pointer">
+            Nhân viên (staff / 123)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col lg:flex-row">
+    <!-- Sidebar (Desktop) / Top drawer (Mobile) -->
+    <aside class="lg:w-64 shrink-0 bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col">
+      <div class="p-4 flex items-center justify-between border-b border-slate-800">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+            <i data-lucide="clapperboard" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="font-bold text-sm text-white truncate">Cinestar Huế</div>
+            <div class="text-[11px] text-slate-400 truncate">Quản lý Rạp chiếu phim</div>
+          </div>
+        </div>
+        <button id="mobileMenuBtn" type="button" class="lg:hidden p-2 rounded-lg bg-slate-800 text-slate-300" aria-label="Menu">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <nav id="sidebarNav" class="hidden lg:flex flex-col gap-1 p-3 flex-1">
+        <button type="button" data-tab="dashboard" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left transition cursor-pointer">
+          <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i><span>Tổng quan & Doanh thu</span>
+        </button>
+        <button type="button" data-tab="pos" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left transition cursor-pointer">
+          <i data-lucide="ticket" class="w-4 h-4 shrink-0"></i><span>Đặt vé & Sơ đồ ghế</span>
+        </button>
+        <button type="button" data-tab="movies" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left transition cursor-pointer">
+          <i data-lucide="film" class="w-4 h-4 shrink-0"></i><span>Quản lý Phim</span>
+        </button>
+        <button type="button" data-tab="showtimes" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left transition cursor-pointer">
+          <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i><span>Lịch chiếu & Phòng</span>
+        </button>
+        <button type="button" data-tab="customers" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left transition cursor-pointer">
+          <i data-lucide="users" class="w-4 h-4 shrink-0"></i><span>Khách hàng thành viên</span>
+        </button>
+        <button type="button" data-tab="invoices" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left transition cursor-pointer">
+          <i data-lucide="receipt" class="w-4 h-4 shrink-0"></i><span>Hóa đơn đã bán</span>
+        </button>
+        <button type="button" data-tab="operations" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left transition cursor-pointer">
+          <i data-lucide="workflow" class="w-4 h-4 shrink-0"></i><span>Đặt vé & Vận hành</span>
+        </button>
+        <button type="button" data-tab="management" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left transition cursor-pointer">
+          <i data-lucide="settings-2" class="w-4 h-4 shrink-0"></i><span>Quản trị rạp</span>
+        </button>
+        <div class="my-2 border-t border-slate-800"></div>
+        <button type="button" data-tab="docs" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left transition cursor-pointer">
+          <i data-lucide="book-open-check" class="w-4 h-4 shrink-0"></i><span>Backlog, ERD & Unit Test</span>
+        </button>
+      </nav>
+
+      <div id="sidebarFooter" class="hidden lg:block p-3 border-t border-slate-800 space-y-2">
+        <div class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800">
+          <div class="min-w-0">
+            <div id="currentUserName" class="text-xs font-semibold text-white truncate">Admin</div>
+            <div id="currentUserRole" class="text-[11px] text-amber-400 truncate">Quản lý</div>
+          </div>
+          <button id="logoutBtn" type="button" title="Đăng xuất" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="flex-1 min-w-0 flex flex-col">
+      <header class="px-4 sm:px-6 py-4 bg-slate-900/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="pageTitle" class="text-lg sm:text-xl font-bold text-white">Tổng quan & Doanh thu</h2>
+          <p id="pageSubtitle" class="text-xs text-slate-400">US-05 · Thống kê doanh thu theo ngày/tháng, tỷ lệ lấp đầy ghế</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium">Dữ liệu lưu cục bộ</span>
+          <button id="resetDemoBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
+            Khôi phục dữ liệu mẫu
+          </button>
+        </div>
+      </header>
+
+      <div class="p-4 sm:p-6 flex-1 overflow-y-auto custom-scroll space-y-6">
+
+        <!-- TAB 1: DASHBOARD (US-05) -->
+        <section id="tab-dashboard" class="tab-panel space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <div class="text-xs text-slate-400 flex items-center justify-between"><span>Tổng doanh thu</span><i data-lucide="banknote" class="w-4 h-4 text-amber-400"></i></div>
+              <div id="kpiRevenue" class="text-2xl font-bold text-white mt-2">0 ₫</div>
+              <div id="kpiInvoiceCount" class="text-xs text-emerald-400 mt-1">0 hóa đơn</div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <div class="text-xs text-slate-400 flex items-center justify-between"><span>Tổng vé đã bán</span><i data-lucide="ticket" class="w-4 h-4 text-sky-400"></i></div>
+              <div id="kpiTickets" class="text-2xl font-bold text-white mt-2">0</div>
+              <div id="kpiOccupancy" class="text-xs text-sky-400 mt-1">Tỷ lệ lấp đầy: 0%</div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <div class="text-xs text-slate-400 flex items-center justify-between"><span>Phim đang chiếu</span><i data-lucide="film" class="w-4 h-4 text-violet-400"></i></div>
+              <div id="kpiMovies" class="text-2xl font-bold text-white mt-2">0</div>
+              <div id="kpiShowtimes" class="text-xs text-slate-400 mt-1">0 suất chiếu</div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <div class="text-xs text-slate-400 flex items-center justify-between"><span>Khách hàng thành viên</span><i data-lucide="users" class="w-4 h-4 text-emerald-400"></i></div>
+              <div id="kpiCustomers" class="text-2xl font-bold text-white mt-2">0</div>
+              <div id="kpiPoints" class="text-xs text-amber-400 mt-1">Tổng 0 điểm tích lũy</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+            <div class="xl:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h3 class="font-semibold text-sm text-white">Biểu đồ Doanh thu (US-05)</h3>
+                  <p class="text-xs text-slate-400">Chuyển đổi xem theo ngày hoặc theo tháng</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" data-chart-mode="day" class="chart-mode-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500 text-slate-950 cursor-pointer">Theo ngày</button>
+                  <button type="button" data-chart-mode="month" class="chart-mode-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 cursor-pointer">Theo tháng</button>
+                  <button type="button" id="exportCsvBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">Xuất CSV</button>
+                </div>
+              </div>
+              <div class="relative h-72">
+                <canvas id="revenueChart"></canvas>
+              </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <h3 class="font-semibold text-sm text-white mb-1">Top phim doanh thu cao</h3>
+              <p class="text-xs text-slate-400 mb-4">Tính theo tổng tiền vé đã xuất</p>
+              <div id="topMoviesList" class="space-y-3"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: POS & SEAT MAP (US-03, US-04) -->
+        <section id="tab-pos" class="tab-panel hidden space-y-5">
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+            <!-- Left: Select movie/showtime + Seat map -->
+            <div class="xl:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-medium text-slate-400 mb-1.5">1. Chọn phim</label>
+                  <select id="posMovieSelect" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500"></select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-400 mb-1.5">2. Chọn suất chiếu</label>
+                  <select id="posShowtimeSelect" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500"></select>
+                </div>
+              </div>
+
+              <!-- Selected movie preview bar -->
+              <div id="posMovieBanner" class="rounded-xl p-3.5 border border-slate-800 bg-slate-950/70 flex items-center gap-4"></div>
+
+              <!-- Screen & Seat matrix -->
+              <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 sm:p-6">
+                <div class="max-w-md mx-auto mb-6 text-center">
+                  <div class="screen-curve mb-2"></div>
+                  <span class="text-[11px] uppercase tracking-[0.25em] text-amber-400 font-semibold">Màn hình chiếu</span>
+                </div>
+
+                <div id="seatGrid" class="max-w-xl mx-auto space-y-2.5"></div>
+
+                <div class="mt-6 flex flex-wrap items-center justify-center gap-4 text-xs text-slate-300">
+                  <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-slate-600 border border-slate-500 inline-block"></span>Trống (Thường 50k)</div>
+                  <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-indigo-900/90 border border-indigo-500 inline-block"></span>VIP (70k)</div>
+                  <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-fuchsia-900/90 border border-fuchsia-500 inline-block"></span>Đôi (110k)</div>
+                  <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-emerald-500 inline-block"></span>Đang chọn</div>
+                  <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-rose-600/80 inline-block"></span>Đã bán (Khóa)</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Order summary -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-4 h-fit">
+              <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="font-semibold text-sm text-white">Thông tin đặt vé & Hóa đơn</h3>
+                <button id="clearSelectionBtn" type="button" class="text-xs text-slate-400 hover:text-rose-400 cursor-pointer">Bỏ chọn ghế</button>
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium text-slate-400 mb-1.5">Khách hàng thành viên (tùy chọn)</label>
+                <select id="posCustomerSelect" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500"></select>
+              </div>
+
+              <div class="space-y-2">
+                <div class="text-xs font-medium text-slate-400">Combo bắp & nước</div>
+                <div id="comboList" class="space-y-2"></div>
+              </div>
+
+              <div class="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
+                <label class="block text-xs font-medium text-slate-400" for="promoCodeInput">Mã khuyến mãi (nếu có)</label>
+                <div class="flex gap-2"><input id="promoCodeInput" placeholder="VD: CINEMA10" class="min-w-0 flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white"/><button id="applyPromoBtn" type="button" class="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Áp dụng</button></div>
+                <div id="promoMessage" class="text-[11px] text-slate-400">Có thể bỏ trống nếu không sử dụng khuyến mãi.</div>
+              </div>
+              <div class="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2 text-xs">
+                <div class="flex justify-between"><span class="text-slate-400">Ghế đang chọn:</span><span id="summarySeats" class="text-emerald-400 font-semibold text-right">Chưa chọn</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Tiền vé:</span><span id="summaryTicketTotal" class="text-slate-100 font-medium">0 ₫</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Tiền combo:</span><span id="summaryComboTotal" class="text-slate-100 font-medium">0 ₫</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Giảm giá thành viên:</span><span id="summaryDiscount" class="text-amber-400 font-medium">0 ₫</span></div>
+                <div class="pt-2 border-t border-slate-800 flex justify-between items-center">
+                  <span class="text-sm font-semibold text-white">Tổng thanh toán:</span>
+                  <span id="summaryGrandTotal" class="text-lg font-bold text-amber-400">0 ₫</span>
+                </div>
+              </div>
+
+              <button id="confirmBookingBtn" type="button" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition cursor-pointer flex items-center justify-center gap-2">
+                <i data-lucide="printer" class="w-4 h-4"></i>
+                Xác nhận đặt vé & Xuất hóa đơn
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: MOVIES (US-01) -->
+        <section id="tab-movies" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2 flex-1">
+              <input id="movieSearch" type="text" placeholder="Tìm theo tên phim, đạo diễn..."
+                class="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500" />
+              <select id="movieStatusFilter" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="Đang chiếu">Đang chiếu</option>
+                <option value="Sắp chiếu">Sắp chiếu</option>
+                <option value="Ngừng chiếu">Ngừng chiếu</option>
+              </select>
+            </div>
+            <button id="addMovieBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm flex items-center gap-2 cursor-pointer">
+              <i data-lucide="plus" class="w-4 h-4"></i>Thêm phim mới
+            </button>
+          </div>
+          <div id="moviesGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+        </section>
+
+        <!-- TAB 4: SHOWTIMES & ROOMS (US-02) -->
+        <section id="tab-showtimes" class="tab-panel hidden space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="stRoomFilter" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                <option value="all">Tất cả phòng chiếu</option>
+              </select>
+              <input id="stDateFilter" type="date" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+            </div>
+            <button id="addShowtimeBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm flex items-center gap-2 cursor-pointer">
+              <i data-lucide="plus" class="w-4 h-4"></i>Thêm suất chiếu (chống trùng phòng)
+            </button>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="text-xs uppercase text-slate-400 bg-slate-950/70 border-b border-slate-800">
+                <tr>
+                  <th class="px-4 py-3">Phim</th>
+                  <th class="px-4 py-3">Phòng</th>
+                  <th class="px-4 py-3">Ngày</th>
+                  <th class="px-4 py-3">Khung giờ</th>
+                  <th class="px-4 py-3">Ghế đã bán</th>
+                  <th class="px-4 py-3 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="showtimesTableBody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB 5: CUSTOMERS -->
+        <section id="tab-customers" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <input id="customerSearch" type="text" placeholder="Tìm tên hoặc SĐT khách hàng..."
+              class="w-full sm:w-72 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500" />
+            <button id="addCustomerBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm flex items-center gap-2 cursor-pointer">
+              <i data-lucide="user-plus" class="w-4 h-4"></i>Thêm khách hàng
+            </button>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="text-xs uppercase text-slate-400 bg-slate-950/70 border-b border-slate-800">
+                <tr>
+                  <th class="px-4 py-3">Mã KH</th>
+                  <th class="px-4 py-3">Họ tên</th>
+                  <th class="px-4 py-3">Số điện thoại</th>
+                  <th class="px-4 py-3">Ngày đăng ký</th>
+                  <th class="px-4 py-3">Điểm / Hạng</th>
+                  <th class="px-4 py-3 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="customersTableBody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB 6: INVOICES -->
+        <section id="tab-invoices" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <input id="invoiceSearch" type="text" placeholder="Tìm mã hóa đơn, tên phim, ghế..."
+              class="w-full sm:w-72 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500" />
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="text-xs uppercase text-slate-400 bg-slate-950/70 border-b border-slate-800">
+                <tr>
+                  <th class="px-4 py-3">Mã HĐ</th>
+                  <th class="px-4 py-3">Thời gian</th>
+                  <th class="px-4 py-3">Phim / Suất</th>
+                  <th class="px-4 py-3">Ghế</th>
+                  <th class="px-4 py-3">Khách hàng</th>
+                  <th class="px-4 py-3 text-right">Tổng tiền</th>
+                  <th class="px-4 py-3 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="invoicesTableBody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB: CINEMA MANAGEMENT -->
+        <section id="tab-management" class="tab-panel hidden space-y-5">
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <div><h3 class="font-bold text-white">Quản lý phòng chiếu</h3><p class="text-xs text-slate-400">Thêm phòng, cấu hình số hàng ghế và số ghế mỗi hàng.</p></div>
+              <form id="roomForm" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <input id="roomNameInput" required placeholder="Tên phòng" class="col-span-2 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <input id="roomRowsInput" type="number" min="1" max="12" value="5" required title="Số hàng" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <input id="roomColsInput" type="number" min="1" max="20" value="8" required title="Số ghế mỗi hàng" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <button class="col-span-2 sm:col-span-4 px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-sm font-semibold">Thêm phòng chiếu</button>
+              </form>
+              <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead class="text-slate-400"><tr><th class="py-2">Mã</th><th>Tên phòng</th><th>Sức chứa</th><th></th></tr></thead><tbody id="roomsAdminBody" class="divide-y divide-slate-800"></tbody></table></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <div><h3 class="font-bold text-white">Quản lý nhân viên</h3><p class="text-xs text-slate-400">Tạo tài khoản đăng nhập và phân quyền quản lý/nhân viên.</p></div>
+              <form id="staffForm" class="grid grid-cols-2 gap-2">
+                <input id="staffNameInput" required placeholder="Họ tên nhân viên" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <input id="staffUserInput" required placeholder="Tên đăng nhập" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <input id="staffPassInput" required minlength="4" placeholder="Mật khẩu" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <select id="staffRoleInput" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"><option value="Nhân viên bán vé">Nhân viên bán vé</option><option value="Quản lý">Quản lý</option></select>
+                <button class="col-span-2 px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-sm font-semibold">Thêm nhân viên</button>
+              </form>
+              <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead class="text-slate-400"><tr><th class="py-2">Nhân viên</th><th>Tài khoản</th><th>Vai trò</th><th>Trạng thái</th><th></th></tr></thead><tbody id="staffAdminBody" class="divide-y divide-slate-800"></tbody></table></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <div><h3 class="font-bold text-white">Quản lý combo bắp nước</h3><p class="text-xs text-slate-400">Cập nhật tên, giá bán và số lượng tồn kho.</p></div>
+              <form id="comboForm" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <input id="comboNameInput" required placeholder="Tên combo / sản phẩm" class="col-span-2 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <input id="comboPriceInput" type="number" min="1000" required placeholder="Giá bán" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <input id="comboStockInput" type="number" min="0" required value="50" placeholder="Tồn kho" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <button class="col-span-2 sm:col-span-4 px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-sm font-semibold">Thêm combo / sản phẩm</button>
+              </form>
+              <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead class="text-slate-400"><tr><th class="py-2">Sản phẩm</th><th>Giá</th><th>Tồn kho</th><th></th></tr></thead><tbody id="combosAdminBody" class="divide-y divide-slate-800"></tbody></table></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <div><h3 class="font-bold text-white">Chương trình khuyến mãi</h3><p class="text-xs text-slate-400">Tạo mã giảm giá theo phần trăm, ngày hiệu lực và trạng thái.</p></div>
+              <form id="promoForm" class="grid grid-cols-2 gap-2">
+                <input id="promoCodeAdminInput" required placeholder="Mã khuyến mãi" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white uppercase"/>
+                <input id="promoPercentInput" type="number" min="1" max="50" required placeholder="Giảm %" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <input id="promoStartInput" type="date" required class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <input id="promoEndInput" type="date" required class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"/>
+                <button class="col-span-2 px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-sm font-semibold">Tạo khuyến mãi</button>
+              </form>
+              <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead class="text-slate-400"><tr><th class="py-2">Mã</th><th>Giảm</th><th>Hiệu lực</th><th></th></tr></thead><tbody id="promosAdminBody" class="divide-y divide-slate-800"></tbody></table></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 7: DOCS, ERD, BACKLOG & UNIT TEST (INF84333) -->
+        <section id="tab-operations" class="tab-panel hidden space-y-5">
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h3 class="font-bold text-white">Đặt vé trực tuyến</h3>
+              <p class="text-xs text-slate-400">Tạo yêu cầu đặt vé cho khách, giữ ghế ở trạng thái chờ thanh toán.</p>
+              <form id="onlineBookingForm" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <select id="onlineShowtime" required class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm"><option value="">Chọn suất chiếu</option></select>
+                <input id="onlineSeats" required placeholder="Ghế, ví dụ A1,A2" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+                <input id="onlineCustomer" required placeholder="Tên khách hàng" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+                <input id="onlinePhone" required pattern="[0-9]{9,11}" placeholder="Số điện thoại" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+                <button class="md:col-span-2 px-4 py-2 rounded-lg bg-amber-500 text-slate-950 font-semibold text-sm">Tạo yêu cầu đặt vé</button>
+              </form>
+              <div class="overflow-x-auto"><table class="w-full text-xs"><thead class="text-slate-400"><tr><th class="text-left py-2">Mã đặt</th><th>Suất / Ghế</th><th>Trạng thái</th><th></th></tr></thead><tbody id="onlineBookingsBody"></tbody></table></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h3 class="font-bold text-white">Thanh toán & Vé điện tử</h3>
+              <p class="text-xs text-slate-400">Xác nhận thanh toán mô phỏng, phát hành vé và mã QR tra cứu.</p>
+              <div class="overflow-x-auto"><table class="w-full text-xs"><thead class="text-slate-400"><tr><th class="text-left py-2">Mã vé</th><th>Khách</th><th>Thanh toán</th><th></th></tr></thead><tbody id="eTicketsBody"></tbody></table></div>
+              <div id="qrTicketPanel" class="hidden rounded-xl bg-white text-slate-900 p-4 text-center"><div class="font-bold">VÉ ĐIỆN TỬ CINESTAR</div><div id="qrTicketInfo" class="text-xs my-2"></div><div id="qrTicketCode" class="flex justify-center my-2"></div><div id="qrTicketPayload" class="font-mono text-[9px] break-all"></div><button id="printTicketBtn" class="mt-3 px-4 py-2 bg-slate-900 text-white rounded-lg text-xs">In vé</button></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h3 class="font-bold text-white">Ca làm nhân viên</h3>
+              <form id="shiftForm" class="grid grid-cols-1 md:grid-cols-3 gap-2"><select id="shiftEmployee" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"></select><input id="shiftDate" type="date" required class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"/><select id="shiftName" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"><option>Sáng</option><option>Chiều</option><option>Tối</option></select><button class="md:col-span-3 px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-semibold">Phân ca</button></form>
+              <div id="shiftsList" class="space-y-2 text-xs"></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h3 class="font-bold text-white">Nhà cung cấp & nhập hàng</h3>
+              <form id="supplierForm" class="grid grid-cols-1 md:grid-cols-2 gap-2"><input id="supplierName" required placeholder="Tên nhà cung cấp" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"/><input id="supplierPhone" placeholder="Số điện thoại" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"/><button class="md:col-span-2 px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-semibold">Thêm nhà cung cấp</button></form>
+              <form id="stockInForm" class="grid grid-cols-1 md:grid-cols-3 gap-2"><select id="stockSupplier" class="px-2 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"></select><select id="stockCombo" class="px-2 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"></select><input id="stockQty" type="number" min="1" required placeholder="Số lượng nhập" class="px-2 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"/><button class="md:col-span-3 px-3 py-2 rounded-lg bg-slate-700 text-white text-xs">Ghi nhận nhập kho</button></form>
+              <div id="suppliersList" class="space-y-1 text-xs"></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h3 class="font-bold text-white">Chi phí vận hành</h3>
+              <form id="expenseForm" class="grid grid-cols-1 md:grid-cols-3 gap-2"><input id="expenseName" required placeholder="Tên khoản chi" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"/><input id="expenseAmount" type="number" min="1" required placeholder="Số tiền (₫)" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"/><input id="expenseDate" type="date" required class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"/><button class="md:col-span-3 px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-semibold">Ghi nhận chi phí</button></form>
+              <div id="expensesList" class="space-y-1 text-xs"></div><div id="expenseTotal" class="font-bold text-amber-300 text-sm"></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h3 class="font-bold text-white">Đánh giá & nhận xét phim</h3>
+              <form id="reviewForm" class="grid grid-cols-1 md:grid-cols-2 gap-2"><select id="reviewMovie" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"></select><input id="reviewName" required placeholder="Tên người đánh giá" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"/><select id="reviewRating" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"><option value="5">5 sao</option><option value="4">4 sao</option><option value="3">3 sao</option><option value="2">2 sao</option><option value="1">1 sao</option></select><input id="reviewComment" required placeholder="Nhận xét phim" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs"/><button class="md:col-span-2 px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-semibold">Gửi đánh giá</button></form>
+              <div id="reviewsList" class="space-y-2 text-xs"></div>
+            </div>
+          </div>
+        </section>
+        <section id="tab-docs" class="tab-panel hidden space-y-6">
+          <!-- Unit Test Runner -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-base text-white">Kiểm thử Đơn vị (Unit Test — Cấu trúc AAA: Arrange - Act - Assert)</h3>
+                <p class="text-xs text-slate-400">Thực hiện theo tài liệu Chương 4 (INF84333) · Chạy trực tiếp trên logic nghiệp vụ</p>
+              </div>
+              <button id="runTestsBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center gap-2 cursor-pointer">
+                <i data-lucide="play" class="w-4 h-4"></i>Chạy tất cả Unit Test
+              </button>
+            </div>
+            <div id="testSummary" class="text-xs text-slate-300"></div>
+            <div id="testResultsList" class="space-y-2"></div>
+          </div>
+
+          <!-- Product Backlog & Sprint Planning -->
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h3 class="font-bold text-sm text-white">Product Backlog (User Stories & Acceptance Criteria)</h3>
+              <div id="backlogList" class="space-y-3 text-xs"></div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h3 class="font-bold text-sm text-white">Thiết kế API Contract (RESTful JSON)</h3>
+              <pre class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-[11px] text-emerald-300 overflow-x-auto">POST /api/v1/bookings
+Request:
+{
+  "showtime_id": "ST01",
+  "seats": ["A1", "A2"],
+  "customer_id": "KH01",
+  "combos": [{"id": "CB1", "qty": 1}]
+}
+
+Response (200 OK):
+{
+  "invoice_id": "HD20261223-001",
+  "ticket_total": 100000,
+  "combo_total": 65000,
+  "discount": 10000,
+  "grand_total": 155000,
+  "points_earned": 15
+}</pre>
+              <div class="text-xs text-slate-400 pt-2">
+                <div class="font-semibold text-slate-200 mb-1">Các endpoint chính trong gói mã nguồn Python + SQLite:</div>
+                <ul class="list-disc list-inside space-y-0.5">
+                  <li><code>GET / POST / PUT / DELETE /api/v1/movies</code></li>
+                  <li><code>GET / POST / DELETE /api/v1/showtimes</code> (kiểm tra trùng phòng)</li>
+                  <li><code>GET /api/v1/showtimes/:id/seats</code></li>
+                  <li><code>POST /api/v1/bookings</code> &amp; <code>DELETE /api/v1/invoices/:id</code></li>
+                  <li><code>GET /api/v1/reports/revenue?mode=day|month</code></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- ERD SVG Diagram -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <h3 class="font-bold text-sm text-white">Sơ đồ Quan hệ Thực thể (ERD — 3-Tier / MVC Architecture)</h3>
+            <div class="overflow-x-auto">
+              <svg viewBox="0 0 860 250" class="w-full min-w-[680px] h-auto">
+                <rect x="0" y="0" width="860" height="250" rx="14" fill="#020617" />
+                <!-- Connector lines -->
+                <line x1="170" y1="68" x2="255" y2="68" stroke="#f59e0b" stroke-width="2" />
+                <line x1="415" y1="68" x2="495" y2="68" stroke="#f59e0b" stroke-width="2" />
+                <line x1="335" y1="125" x2="335" y2="155" stroke="#38bdf8" stroke-width="2" />
+                <line x1="415" y1="190" x2="495" y2="190" stroke="#10b981" stroke-width="2" />
+                <line x1="655" y1="190" x2="700" y2="190" stroke="#10b981" stroke-width="2" />
+                <text x="195" y="60" fill="#fbbf24" font-size="11">1 : N</text>
+                <text x="440" y="60" fill="#fbbf24" font-size="11">N : 1</text>
+                <text x="344" y="146" fill="#38bdf8" font-size="11">1 : N</text>
+                <text x="442" y="182" fill="#34d399" font-size="11">N : 1</text>
+                <text x="665" y="182" fill="#34d399" font-size="11">1 : N</text>
+
+                <!-- MOVIES -->
+                <g transform="translate(20,20)">
+                  <rect width="150" height="96" rx="8" fill="#0f172a" stroke="#f59e0b" />
+                  <rect width="150" height="24" rx="8" fill="#78350f" />
+                  <text x="75" y="16" text-anchor="middle" fill="#fef3c7" font-size="11" font-weight="700">MOVIES</text>
+                  <text x="10" y="42" fill="#cbd5e1" font-size="10">PK id, title, genre</text>
+                  <text x="10" y="58" fill="#cbd5e1" font-size="10">duration_min, rating</text>
+                  <text x="10" y="74" fill="#cbd5e1" font-size="10">director, status</text>
+                </g>
+
+                <!-- SHOWTIMES -->
+                <g transform="translate(255,20)">
+                  <rect width="160" height="105" rx="8" fill="#0f172a" stroke="#f59e0b" />
+                  <rect width="160" height="24" rx="8" fill="#78350f" />
+                  <text x="80" y="16" text-anchor="middle" fill="#fef3c7" font-size="11" font-weight="700">SHOWTIMES</text>
+                  <text x="10" y="42" fill="#cbd5e1" font-size="10">PK id</text>
+                  <text x="10" y="58" fill="#cbd5e1" font-size="10">FK movie_id, room_id</text>
+                  <text x="10" y="74" fill="#cbd5e1" font-size="10">show_date, start_time</text>
+                  <text x="10" y="90" fill="#cbd5e1" font-size="10">end_time, price_base</text>
+                </g>
+
+                <!-- ROOMS -->
+                <g transform="translate(495,20)">
+                  <rect width="150" height="90" rx="8" fill="#0f172a" stroke="#f59e0b" />
+                  <rect width="150" height="24" rx="8" fill="#78350f" />
+                  <text x="75" y="16" text-anchor="middle" fill="#fef3c7" font-size="11" font-weight="700">ROOMS</text>
+                  <text x="10" y="42" fill="#cbd5e1" font-size="10">PK id, name</text>
+                  <text x="10" y="58" fill="#cbd5e1" font-size="10">rows (5), cols (8)</text>
+                  <text x="10" y="74" fill="#cbd5e1" font-size="10">capacity (40)</text>
+                </g>
+
+                <!-- TICKETS -->
+                <g transform="translate(255,155)">
+                  <rect width="160" height="76" rx="8" fill="#0f172a" stroke="#38bdf8" />
+                  <rect width="160" height="24" rx="8" fill="#0c4a6e" />
+                  <text x="80" y="16" text-anchor="middle" fill="#e0f2fe" font-size="11" font-weight="700">TICKETS</text>
+                  <text x="10" y="42" fill="#cbd5e1" font-size="10">PK id, seat_code, price</text>
+                  <text x="10" y="58" fill="#cbd5e1" font-size="10">FK showtime_id, invoice_id</text>
+                </g>
+
+                <!-- INVOICES -->
+                <g transform="translate(495,148)">
+                  <rect width="160" height="86" rx="8" fill="#0f172a" stroke="#10b981" />
+                  <rect width="160" height="24" rx="8" fill="#064e3b" />
+                  <text x="80" y="16" text-anchor="middle" fill="#d1fae5" font-size="11" font-weight="700">INVOICES</text>
+                  <text x="10" y="42" fill="#cbd5e1" font-size="10">PK id, FK customer_id</text>
+                  <text x="10" y="58" fill="#cbd5e1" font-size="10">total_amount, discount</text>
+                  <text x="10" y="74" fill="#cbd5e1" font-size="10">created_at, staff_user</text>
+                </g>
+
+                <!-- CUSTOMERS -->
+                <g transform="translate(700,152)">
+                  <rect width="142" height="78" rx="8" fill="#0f172a" stroke="#10b981" />
+                  <rect width="142" height="24" rx="8" fill="#064e3b" />
+                  <text x="71" y="16" text-anchor="middle" fill="#d1fae5" font-size="11" font-weight="700">CUSTOMERS</text>
+                  <text x="10" y="42" fill="#cbd5e1" font-size="10">PK id, full_name</text>
+                  <text x="10" y="58" fill="#cbd5e1" font-size="10">phone, points, tier</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL: MOVIE FORM -->
+  <div id="movieModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="movieModalTitle" class="font-bold text-base text-white">Thêm phim mới</h3>
+        <button type="button" data-close-modal="movieModal" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="movieForm" class="space-y-3 text-sm">
+        <input type="hidden" id="movieIdInput" />
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Tên phim</label>
+          <input id="movieTitleInput" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Thể loại</label>
+            <input id="movieGenreInput" required placeholder="Hành động, Hoạt hình..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Thời lượng (phút)</label>
+            <input id="movieDurationInput" type="number" min="30" max="300" required value="120" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Phân loại</label>
+            <select id="movieRatingInput" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+              <option value="P">P</option><option value="K">K</option><option value="T13">T13</option><option value="T16">T16</option><option value="T18">T18</option>
+            </select>
+          </div>
+          <div class="col-span-2">
+            <label class="block text-xs text-slate-400 mb-1">Trạng thái</label>
+            <select id="movieStatusInput" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+              <option value="Đang chiếu">Đang chiếu</option><option value="Sắp chiếu">Sắp chiếu</option><option value="Ngừng chiếu">Ngừng chiếu</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Đạo diễn</label>
+          <input id="movieDirectorInput" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="movieModal" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 cursor-pointer">Hủy</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-semibold cursor-pointer">Lưu phim</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SHOWTIME FORM -->
+  <div id="showtimeModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-white">Thêm suất chiếu mới</h3>
+        <button type="button" data-close-modal="showtimeModal" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="showtimeForm" class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Chọn phim</label>
+          <select id="stMovieInput" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Phòng chiếu</label>
+            <select id="stRoomInput" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Ngày chiếu</label>
+            <input id="stDateInput" type="date" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Giờ bắt đầu</label>
+            <input id="stTimeInput" type="time" required value="19:30" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Giá vé thường (VNĐ)</label>
+            <input id="stPriceInput" type="number" min="30000" step="5000" required value="50000" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+          </div>
+        </div>
+        <div id="stError" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2"></div>
+        <div class="text-[11px] text-slate-400">Lưu ý: Hệ thống tự cộng thêm 15 phút dọn phòng khi kiểm tra trùng lịch.</div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="showtimeModal" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 cursor-pointer">Hủy</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-semibold cursor-pointer">Tạo suất chiếu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CUSTOMER FORM -->
+  <div id="customerModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-white">Thêm khách hàng thành viên</h3>
+        <button type="button" data-close-modal="customerModal" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="customerForm" class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Họ và tên</label>
+          <input id="custNameInput" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Số điện thoại</label>
+          <input id="custPhoneInput" required pattern="[0-9]{9,11}" placeholder="09xxxxxxxx" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="customerModal" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 cursor-pointer">Hủy</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-semibold cursor-pointer">Lưu khách hàng</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: INVOICE PRINT -->
+  <div id="invoiceModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white text-slate-900 rounded-2xl shadow-2xl overflow-hidden">
+      <div id="invoicePrintArea" class="p-6 space-y-4">
+        <div class="text-center border-b border-dashed border-slate-300 pb-3">
+          <div class="text-lg font-extrabold tracking-wide text-slate-900">CINESTAR HUẾ</div>
+          <div class="text-xs text-slate-500">HÓA ĐƠN BÁN VÉ XEM PHIM</div>
+          <div id="invModalId" class="text-xs font-mono text-slate-700 mt-1"></div>
+        </div>
+        <div id="invModalBody" class="space-y-2 text-xs text-slate-700"></div>
+        <div class="text-center pt-3 border-t border-dashed border-slate-300 text-[11px] text-slate-500">
+          Cảm ơn quý khách! Vui lòng giữ vé khi vào phòng chiếu.
+        </div>
+      </div>
+      <div class="px-6 py-3 bg-slate-100 flex justify-end gap-2">
+        <button type="button" data-close-modal="invoiceModal" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold cursor-pointer">Đóng</button>
+        <button type="button" id="printInvoiceBtn" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer">In hóa đơn</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRM DELETE MODAL -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
+      <h3 class="font-bold text-base text-white">Xác nhận thao tác</h3>
+      <p id="confirmMessage" class="text-sm text-slate-300"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" data-close-modal="confirmModal" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm cursor-pointer">Hủy</button>
+        <button type="button" id="confirmOkBtn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold cursor-pointer">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-xl text-sm font-medium border"></div>
+
+  <script>
+    // =========================================================================
+    // 1. PURE BUSINESS LOGIC (Testable via AAA Unit Tests - Chapter 4 INF84333)
+    // =========================================================================
+    const ROWS = 'ABCDEFGHIJKL'.split('');
+    const COLS = 8;
+    const CLEANING_BUFFER_MIN = 15;
+
+    function getSeatType(seatCode) {
+      const row = seatCode.charAt(0).toUpperCase();
+      if (row === 'D') return 'VIP';
+      if (row === 'E') return 'COUPLE';
+      return 'STANDARD';
+    }
+
+    function getSeatPrice(seatCode, basePrice = 50000) {
+      const type = getSeatType(seatCode);
+      if (type === 'VIP') return basePrice + 20000;
+      if (type === 'COUPLE') return basePrice * 2 + 10000;
+      return basePrice;
+    }
+
+    function timeToMinutes(hhmm) {
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function minutesToTime(totalMin) {
+      const wrapped = totalMin % (24 * 60);
+      const h = Math.floor(wrapped / 60);
+      const m = wrapped % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function checkShowtimeOverlap(existingShowtimes, moviesMap, candidate) {
+      const candMovie = moviesMap[candidate.movieId];
+      if (!candMovie) return { conflict: true, reason: 'Không tìm thấy thông tin phim.' };
+      const candStart = timeToMinutes(candidate.startTime);
+      const candEnd = candStart + Number(candMovie.duration) + CLEANING_BUFFER_MIN;
+      for (const st of existingShowtimes) {
+        if (st.id === candidate.id) continue;
+        if (st.roomId !== candidate.roomId || st.date !== candidate.date) continue;
+        const m = moviesMap[st.movieId];
+        const stStart = timeToMinutes(st.startTime);
+        const stEnd = stStart + Number(m ? m.duration : 120) + CLEANING_BUFFER_MIN;
+        if (candStart < stEnd && stStart < candEnd) {
+          return {
+            conflict: true,
+            reason: `Trùng lịch phòng ${st.roomId} với "${m ? m.title : st.movieId}" (${st.startTime} - ${minutesToTime(stEnd - CLEANING_BUFFER_MIN)}, tính cả 15 phút dọn phòng).`
+          };
+        }
+      }
+      return { conflict: false, reason: '' };
+    }
+
+    function calculateBookingTotals(seats, basePrice, combosSelected, combosCatalog, customer) {
+      const ticketTotal = seats.reduce((sum, code) => sum + getSeatPrice(code, basePrice), 0);
+      const comboTotal = Object.entries(combosSelected).reduce((sum, [id, qty]) => {
+        const item = combosCatalog.find(c => c.id === id);
+        return sum + (item ? item.price * Number(qty || 0) : 0);
+      }, 0);
+      let discount = 0;
+      if (customer) {
+        if (customer.points >= 200) discount = Math.round(ticketTotal * 0.10);
+        else if (customer.points >= 100) discount = Math.round(ticketTotal * 0.05);
+      }
+      const grandTotal = Math.max(0, ticketTotal + comboTotal - discount);
+      const pointsEarned = customer ? Math.floor(grandTotal / 10000) : 0;
+      return { ticketTotal, comboTotal, discount, grandTotal, pointsEarned };
+    }
+
+    function validateSeatBooking(seats, soldSeats) {
+      if (!Array.isArray(seats) || seats.length === 0) {
+        return { ok: false, error: 'Vui lòng chọn ít nhất 1 ghế.' };
+      }
+      const duplicated = seats.filter(s => soldSeats.includes(s));
+      if (duplicated.length > 0) {
+        return { ok: false, error: `Ghế đã được bán: ${duplicated.join(', ')}.` };
+      }
+      return { ok: true, error: '' };
+    }
+
+    function getCustomerTier(points) {
+      if (points >= 200) return { label: 'Vàng (-10%)', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+      if (points >= 100) return { label: 'Bạc (-5%)', cls: 'bg-slate-400/20 text-slate-200 border-slate-400/40' };
+      return { label: 'Đồng', cls: 'bg-orange-500/15 text-orange-300 border-orange-500/30' };
+    }
+
+    // =========================================================================
+    // 2. SEED DATA & STORAGE
+    // =========================================================================
+    const STORAGE_KEY = 'cinestar_hue_inf84333_v1';
+
+    function createSeedData() {
+      const today = '2026-12-23';
+      return {
+        employees: [{ username: 'admin', password: '123', fullName: 'Quản trị viên', role: 'Quản lý', active: true }, { username: 'staff', password: '123', fullName: 'Nhân viên quầy vé', role: 'Nhân viên bán vé', active: true }],
+        promotions: [{ code: 'CINEMA10', percent: 10, startDate: '2026-01-01', endDate: '2027-12-31', active: true }],
+        rooms: [
+          { id: 'P1', name: 'Phòng 01 (2D)', rows: 5, cols: 8 },
+          { id: 'P2', name: 'Phòng 02 (3D)', rows: 5, cols: 8 },
+          { id: 'P3', name: 'Phòng 03 (IMAX)', rows: 5, cols: 8 }
+        ],
+        combos: [
+          { id: 'CB1', name: 'Combo Bắp Ngọt + 1 Nước', price: 65000, stock: 50 },
+          { id: 'CB2', name: 'Combo Đôi (1 Bắp Lớn + 2 Nước)', price: 95000, stock: 30 },
+          { id: 'CB3', name: 'Nước Ngọt Ly Lớn', price: 30000, stock: 80 }
+        ],
+        movies: [
+          { id: 'M1', title: 'Mưa Đỏ', genre: 'Lịch sử, Hành động', duration: 124, rating: 'T16', director: 'Đặng Thái Huyền', status: 'Đang chiếu', gradient: 'from-rose-700 via-red-900 to-slate-900' },
+          { id: 'M2', title: 'Doraemon: Bản Giao Hưởng', genre: 'Hoạt hình, Gia đình', duration: 115, rating: 'P', director: 'Imai Kazuaki', status: 'Đang chiếu', gradient: 'from-sky-600 via-blue-800 to-slate-900' },
+          { id: 'M3', title: 'Đào, Phở và Piano', genre: 'Tâm lý, Lịch sử', duration: 100, rating: 'T13', director: 'Phi Tiến Sơn', status: 'Đang chiếu', gradient: 'from-amber-600 via-orange-900 to-slate-900' },
+          { id: 'M4', title: 'Interstellar (Chiếu lại)', genre: 'Khoa học viễn tưởng', duration: 169, rating: 'T13', director: 'Christopher Nolan', status: 'Sắp chiếu', gradient: 'from-indigo-600 via-slate-800 to-slate-950' }
+        ],
+        showtimes: [
+          { id: 'ST1', movieId: 'M1', roomId: 'P1', date: today, startTime: '09:00', priceBase: 50000, soldSeats: ['A1', 'A2', 'B3', 'B4', 'C5', 'D2'] },
+          { id: 'ST2', movieId: 'M1', roomId: 'P1', date: today, startTime: '14:00', priceBase: 50000, soldSeats: ['C3', 'C4', 'D4', 'D5'] },
+          { id: 'ST3', movieId: 'M2', roomId: 'P2', date: today, startTime: '10:30', priceBase: 50000, soldSeats: ['A3', 'A4', 'B5', 'B6', 'E1'] },
+          { id: 'ST4', movieId: 'M3', roomId: 'P3', date: today, startTime: '19:00', priceBase: 55000, soldSeats: ['C1', 'C2', 'D3'] }
+        ],
+        customers: [
+          { id: 'KH01', name: 'Nguyễn Văn An', phone: '0905111222', registeredAt: '2026-10-12', points: 140 },
+          { id: 'KH02', name: 'Trần Thị Bình', phone: '0914333444', registeredAt: '2026-11-05', points: 230 },
+          { id: 'KH03', name: 'Lê Minh Khôi', phone: '0988555666', registeredAt: '2026-12-01', points: 45 }
+        ],
+        invoices: [
+          { id: 'HD20261221-001', createdAt: '2026-12-21T19:15:00', date: '2026-12-21', showtimeId: 'ST1', movieId: 'M1', movieTitle: 'Mưa Đỏ', roomId: 'P1', showDate: today, startTime: '09:00', seats: ['A1', 'A2', 'B3', 'B4'], combos: [{ name: 'Combo Đôi', qty: 1, price: 95000 }], customerId: 'KH01', customerName: 'Nguyễn Văn An', ticketTotal: 200000, comboTotal: 95000, discount: 10000, grandTotal: 285000, staff: 'admin' },
+          { id: 'HD20261222-002', createdAt: '2026-12-22T15:40:00', date: '2026-12-22', showtimeId: 'ST3', movieId: 'M2', movieTitle: 'Doraemon: Bản Giao Hưởng', roomId: 'P2', showDate: today, startTime: '10:30', seats: ['A3', 'A4', 'E1'], combos: [{ name: 'Combo Bắp Ngọt + 1 Nước', qty: 2, price: 65000 }], customerId: 'KH02', customerName: 'Trần Thị Bình', ticketTotal: 210000, comboTotal: 130000, discount: 21000, grandTotal: 319000, staff: 'staff' },
+          { id: 'HD20261223-003', createdAt: '2026-12-23T08:30:00', date: '2026-12-23', showtimeId: 'ST2', movieId: 'M1', movieTitle: 'Mưa Đỏ', roomId: 'P1', showDate: today, startTime: '14:00', seats: ['C3', 'C4', 'D4', 'D5'], combos: [], customerId: '', customerName: 'Khách lẻ', ticketTotal: 240000, comboTotal: 0, discount: 0, grandTotal: 240000, staff: 'staff' },
+          { id: 'HD20261118-001', createdAt: '2026-11-18T18:20:00', date: '2026-11-18', showtimeId: 'ST4', movieId: 'M3', movieTitle: 'Đào, Phở và Piano', roomId: 'P3', showDate: today, startTime: '19:00', seats: ['C1', 'C2', 'D3'], combos: [{ name: 'Nước Ngọt Ly Lớn', qty: 2, price: 30000 }], customerId: 'KH03', customerName: 'Lê Minh Khôi', ticketTotal: 185000, comboTotal: 60000, discount: 0, grandTotal: 245000, staff: 'admin' }
+        ]
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return createSeedData();
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    let state = loadState();
+    state.employees ||= [{ username: 'admin', password: '123', fullName: 'Quản trị viên', role: 'Quản lý', active: true }, { username: 'staff', password: '123', fullName: 'Nhân viên quầy vé', role: 'Nhân viên bán vé', active: true }];
+    state.promotions ||= [];
+    state.onlineBookings ||= [];
+    state.shifts ||= [];
+    state.suppliers ||= [];
+    state.stockReceipts ||= [];
+    state.expenses ||= [];
+    state.reviews ||= [];
+    state.combos = (state.combos || []).map(c => ({ ...c, stock: Number.isFinite(c.stock) ? c.stock : 50 }));
+    let appliedPromotion = null;
+    let currentUser = null;
+    let activeTab = 'dashboard';
+    let selectedSeats = [];
+    let selectedCombos = {};
+    let chartMode = 'day';
+    let revenueChartInstance = null;
+    let pendingConfirmAction = null;
+
+    // =========================================================================
+    // 3. HELPERS
+    // =========================================================================
+    const fmtVND = (n) => Number(n || 0).toLocaleString('vi-VN') + ' ₫';
+    const el = (id) => document.getElementById(id);
+
+    function showToast(msg, type = 'success') {
+      const t = el('toast');
+      const cls = type === 'error'
+        ? 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+        : 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200';
+      t.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-xl text-sm font-medium border ${cls}`;
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+    }
+
+    function openModal(id) { el(id).classList.remove('hidden'); }
+    function closeModal(id) { el(id).classList.add('hidden'); }
+
+    function askConfirm(message, onOk) {
+      el('confirmMessage').textContent = message;
+      pendingConfirmAction = onOk;
+      openModal('confirmModal');
+    }
+
+    function getMoviesMap() {
+      const map = {};
+      state.movies.forEach(m => { map[m.id] = m; });
+      return map;
+    }
+
+    // =========================================================================
+    // 4. AUTH & NAVIGATION
+    // =========================================================================
+    function doLogin(username, password) {
+      const u = username.trim().toLowerCase();
+      const employee = (state.employees || []).find(x => x.username.toLowerCase() === u && x.password === password && x.active !== false);
+      if (!employee) {
+        el('loginError').textContent = 'Sai tài khoản, mật khẩu hoặc tài khoản đã bị khóa.';
+        el('loginError').classList.remove('hidden'); return;
+      }
+      currentUser = { username: employee.username, fullName: employee.fullName, role: employee.role };
+      el('loginError').classList.add('hidden'); el('loginView').classList.add('hidden'); el('appShell').classList.remove('hidden');
+      el('currentUserName').textContent = currentUser.fullName; el('currentUserRole').textContent = currentUser.role;
+      switchTab(currentUser.role === 'Quản lý' ? 'dashboard' : 'pos'); lucide.createIcons(); showToast(`Chào mừng ${currentUser.fullName}!`);
+    }
+
+    const TAB_META = {
+      dashboard: ['Tổng quan & Doanh thu', 'US-05 · Thống kê doanh thu theo ngày/tháng, tỷ lệ lấp đầy ghế'],
+      pos: ['Đặt vé & Sơ đồ ghế', 'US-03 & US-04 · Chọn suất chiếu, sơ đồ ghế động 5×8, xuất hóa đơn'],
+      movies: ['Quản lý Phim', 'US-01 · Thêm, sửa, xóa và lọc thông tin phim chiếu rạp'],
+      showtimes: ['Lịch chiếu & Phòng chiếu', 'US-02 · Sắp xếp suất chiếu tự động chống trùng phòng (kèm 15 phút dọn phòng)'],
+      customers: ['Khách hàng thành viên', 'Quản lý thành viên, tích điểm và tự động áp dụng giảm giá'],
+      invoices: ['Hóa đơn đã bán', 'Tra cứu lịch sử đặt vé, in lại hóa đơn hoặc hủy vé hoàn ghế'],
+      management: ['Quản trị rạp', 'Quản lý phòng chiếu, nhân viên, combo bắp nước và khuyến mãi'],
+      operations: ['Đặt vé & Vận hành', 'Đặt vé trực tuyến, thanh toán, vé QR, ca làm, nhập hàng, chi phí và đánh giá phim'],
+      docs: ['Backlog, ERD & Unit Test', 'Tài liệu kỹ thuật theo chuẩn học phần INF84333 (Scrum, API Contract, AAA Test)']
+    };
+
+    function switchTab(tab) {
+      if (tab === 'management' && currentUser && currentUser.role !== 'Quản lý') { showToast('Chỉ quản lý mới được truy cập chức năng quản trị rạp.', 'error'); return; }
+      activeTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      el(`tab-${tab}`).classList.remove('hidden');
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tab;
+        btn.className = isActive
+          ? 'nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-left bg-amber-500 text-slate-950 transition cursor-pointer'
+          : 'nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left text-slate-300 hover:bg-slate-800 transition cursor-pointer';
+      });
+      const [title, subtitle] = TAB_META[tab] || ['', ''];
+      el('pageTitle').textContent = title;
+      el('pageSubtitle').textContent = subtitle;
+      if (window.innerWidth < 1024) {
+        el('sidebarNav').classList.add('hidden');
+        el('sidebarFooter').classList.add('hidden');
+      }
+      renderActiveTab();
+      lucide.createIcons();
+    }
+
+    function renderActiveTab() {
+      if (activeTab === 'dashboard') renderDashboard();
+      if (activeTab === 'pos') renderPos();
+      if (activeTab === 'movies') renderMovies();
+      if (activeTab === 'showtimes') renderShowtimes();
+      if (activeTab === 'customers') renderCustomers();
+      if (activeTab === 'invoices') renderInvoices();
+      if (activeTab === 'management') renderManagement();
+      if (activeTab === 'operations') renderOperations();
+      if (activeTab === 'docs') renderDocs();
+    }
+
+    // =========================================================================
+    // 5. DASHBOARD (US-05)
+    // =========================================================================
+    function renderDashboard() {
+      const totalRev = state.invoices.reduce((s, inv) => s + Number(inv.grandTotal || 0), 0);
+      const totalTickets = state.invoices.reduce((s, inv) => s + inv.seats.length, 0);
+      const totalCapacity = state.showtimes.reduce((s, st) => {
+        const room = state.rooms.find(r => r.id === st.roomId);
+        return s + (room ? room.rows * room.cols : 40);
+      }, 0);
+      const totalSoldSeats = state.showtimes.reduce((s, st) => s + st.soldSeats.length, 0);
+      const occupancy = totalCapacity > 0 ? Math.round((totalSoldSeats / totalCapacity) * 100) : 0;
+      const activeMovies = state.movies.filter(m => m.status === 'Đang chiếu').length;
+      const totalPoints = state.customers.reduce((s, c) => s + Number(c.points || 0), 0);
+
+      el('kpiRevenue').textContent = fmtVND(totalRev);
+      el('kpiInvoiceCount').textContent = `${state.invoices.length} hóa đơn đã xuất`;
+      el('kpiTickets').textContent = String(totalTickets);
+      el('kpiOccupancy').textContent = `Tỷ lệ lấp đầy: ${occupancy}%`;
+      el('kpiMovies').textContent = String(activeMovies);
+      el('kpiShowtimes').textContent = `${state.showtimes.length} suất chiếu đang mở`;
+      el('kpiCustomers').textContent = String(state.customers.length);
+      el('kpiPoints').textContent = `Tổng ${totalPoints} điểm tích lũy`;
+
+      // Group revenue by day or month
+      const groups = {};
+      state.invoices.forEach(inv => {
+        const key = chartMode === 'month' ? inv.date.slice(0, 7) : inv.date;
+        groups[key] = (groups[key] || 0) + Number(inv.grandTotal || 0);
+      });
+      const labels = Object.keys(groups).sort();
+      const values = labels.map(k => groups[k]);
+
+      document.querySelectorAll('.chart-mode-btn').forEach(btn => {
+        const isOn = btn.dataset.chartMode === chartMode;
+        btn.className = isOn
+          ? 'chart-mode-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500 text-slate-950 cursor-pointer'
+          : 'chart-mode-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 cursor-pointer';
+      });
+
+      const ctx = el('revenueChart').getContext('2d');
+      if (revenueChartInstance) revenueChartInstance.destroy();
+      revenueChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels.length ? labels : ['Chưa có dữ liệu'],
+          datasets: [{
+            label: 'Doanh thu (VNĐ)',
+            data: values.length ? values : [0],
+            backgroundColor: 'rgba(245, 158, 11, 0.85)',
+            borderColor: '#fbbf24',
+            borderWidth: 1,
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: c => fmtVND(c.raw) } }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { ticks: { color: '#94a3b8', callback: v => (v / 1000) + 'k' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+
+      // Top movies
+      const revByMovie = {};
+      state.invoices.forEach(inv => {
+        revByMovie[inv.movieTitle] = (revByMovie[inv.movieTitle] || { revenue: 0, tickets: 0 });
+        revByMovie[inv.movieTitle].revenue += Number(inv.grandTotal || 0);
+        revByMovie[inv.movieTitle].tickets += inv.seats.length;
+      });
+      const ranked = Object.entries(revByMovie).sort((a, b) => b[1].revenue - a[1].revenue);
+      const maxRev = ranked[0]?.[1].revenue || 1;
+      el('topMoviesList').innerHTML = ranked.length ? ranked.map(([title, info]) => {
+        const pct = Math.round((info.revenue / maxRev) * 100);
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="font-medium text-slate-200 truncate pr-2">${title}</span>
+              <span class="text-amber-400 font-semibold shrink-0">${fmtVND(info.revenue)}</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full bg-amber-500 rounded-full" style="width:${pct}%"></div>
+            </div>
+            <div class="text-[11px] text-slate-400">${info.tickets} vé đã bán</div>
+          </div>`;
+      }).join('') : '<div class="text-xs text-slate-400">Chưa có dữ liệu bán vé.</div>';
+    }
+
+    function exportRevenueCsv() {
+      const header = 'MaHD,Ngay,Phim,Phong,Suat,Ghe,KhachHang,TienVe,TienCombo,GiamGia,TongCong\n';
+      const rows = state.invoices.map(i =>
+        [i.id, i.date, `"${i.movieTitle}"`, i.roomId, i.startTime, `"${i.seats.join(' ')}"`, `"${i.customerName}"`, i.ticketTotal, i.comboTotal, i.discount, i.grandTotal].join(',')
+      ).join('\n');
+      const blob = new Blob(['\ufeff' + header + rows], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'bao_cao_doanh_thu_cinestar.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Đã xuất file CSV báo cáo doanh thu!');
+    }
+
+    // =========================================================================
+    // 6. POS & SEAT MAP (US-03, US-04)
+    // =========================================================================
+    function renderPos() {
+      const moviesWithShowtimes = state.movies.filter(m => state.showtimes.some(st => st.movieId === m.id));
+      const movieSelect = el('posMovieSelect');
+      const prevMovie = movieSelect.value;
+      movieSelect.innerHTML = moviesWithShowtimes.map(m => `<option value="${m.id}">${m.title} (${m.duration} phút · ${m.rating})</option>`).join('');
+      if (moviesWithShowtimes.some(m => m.id === prevMovie)) movieSelect.value = prevMovie;
+
+      const customerSelect = el('posCustomerSelect');
+      const prevCust = customerSelect.value;
+      customerSelect.innerHTML = `<option value="">-- Khách lẻ (không tích điểm) --</option>` +
+        state.customers.map(c => `<option value="${c.id}">${c.name} (${c.phone} · ${c.points} điểm)</option>`).join('');
+      customerSelect.value = prevCust;
+
+      renderPosShowtimes();
+      renderCombos();
+    }
+
+    function renderPosShowtimes() {
+      const movieId = el('posMovieSelect').value;
+      const movie = state.movies.find(m => m.id === movieId);
+      const stList = state.showtimes.filter(st => st.movieId === movieId);
+      const stSelect = el('posShowtimeSelect');
+      const prevSt = stSelect.value;
+      stSelect.innerHTML = stList.map(st => {
+        const room = state.rooms.find(r => r.id === st.roomId);
+        return `<option value="${st.id}">${st.date} · ${st.startTime} — ${room ? room.name : st.roomId} (Trống ${( (state.rooms.find(r => r.id === st.roomId)?.rows || 5) * (state.rooms.find(r => r.id === st.roomId)?.cols || 8)) - st.soldSeats.length}/${(state.rooms.find(r => r.id === st.roomId)?.rows || 5) * (state.rooms.find(r => r.id === st.roomId)?.cols || 8)})</option>`;
+      }).join('');
+      if (stList.some(st => st.id === prevSt)) stSelect.value = prevSt;
+
+      el('posMovieBanner').innerHTML = movie ? `
+        <div class="w-14 h-20 rounded-lg bg-gradient-to-br ${movie.gradient || 'from-amber-600 to-slate-900'} flex items-center justify-center text-white shrink-0 border border-white/10">
+          <i data-lucide="film" class="w-6 h-6 opacity-90"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="font-bold text-white text-sm truncate">${movie.title}</div>
+          <div class="text-xs text-slate-400">${movie.genre} · ${movie.duration} phút · Đạo diễn: ${movie.director}</div>
+          <div class="mt-1 flex gap-2">
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[11px] font-semibold">${movie.rating}</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[11px]">${movie.status}</span>
+          </div>
+        </div>` : '<div class="text-xs text-slate-400">Chưa có phim hoặc suất chiếu nào.</div>';
+
+      selectedSeats = [];
+      renderSeatGrid();
+      updateBookingSummary();
+      lucide.createIcons();
+    }
+
+    function renderSeatGrid() {
+      const st = state.showtimes.find(s => s.id === el('posShowtimeSelect').value);
+      if (!st) {
+        el('seatGrid').innerHTML = '<div class="text-center text-xs text-slate-400 py-8">Hãy chọn hoặc tạo suất chiếu để hiển thị sơ đồ ghế.</div>';
+        return;
+      }
+      const room = state.rooms.find(r => r.id === st.roomId) || { rows: 5, cols: 8 };
+      const rowLabels = ROWS.slice(0, Number(room.rows) || 5);
+      const colCount = Number(room.cols) || 8;
+      el('seatGrid').innerHTML = rowLabels.map(row => {
+        const buttons = [];
+        for (let col = 1; col <= colCount; col++) {
+          const code = `${row}${col}`;
+          const isSold = st.soldSeats.includes(code);
+          const isSelected = selectedSeats.includes(code);
+          const type = getSeatType(code);
+          let cls = 'bg-slate-600 hover:bg-slate-500 border-slate-500 text-white';
+          if (type === 'VIP') cls = 'bg-indigo-900/90 hover:bg-indigo-800 border-indigo-500 text-indigo-100';
+          if (type === 'COUPLE') cls = 'bg-fuchsia-900/90 hover:bg-fuchsia-800 border-fuchsia-500 text-fuchsia-100';
+          if (isSelected) cls = 'bg-emerald-500 border-emerald-300 text-slate-950 font-bold shadow-lg shadow-emerald-500/30';
+          if (isSold) cls = 'bg-rose-600/80 border-rose-500 text-rose-100 cursor-not-allowed opacity-85';
+          buttons.push(`<button type="button" data-seat="${code}" ${isSold ? 'disabled' : ''} title="${code} (${type}) - ${fmtVND(getSeatPrice(code, st.priceBase))}"
+            class="seat-btn h-9 sm:h-10 rounded-lg border text-[11px] sm:text-xs font-medium ${cls} ${isSold ? '' : 'cursor-pointer'}">${code}</button>`);
+        }
+        return `<div class="grid gap-1.5 sm:gap-2 items-center" style="grid-template-columns: 22px repeat(${colCount}, minmax(0, 1fr))">
+          <div class="text-xs font-bold text-slate-400 text-center">${row}</div>
+          ${buttons.join('')}
+        </div>`;
+      }).join('');
+    }
+
+    function renderCombos() {
+      el('comboList').innerHTML = state.combos.map(cb => {
+        const qty = Number(selectedCombos[cb.id] || 0);
+        return `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+            <div class="min-w-0">
+              <div class="font-medium text-slate-200 truncate">${cb.name}</div>
+              <div class="text-amber-400">${fmtVND(cb.price)} · Còn ${Number(cb.stock ?? 0)}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-combo-dec="${cb.id}" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white cursor-pointer">-</button>
+              <span class="w-5 text-center font-semibold">${qty}</span>
+              <button type="button" data-combo-inc="${cb.id}" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white cursor-pointer">+</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function updateBookingSummary() {
+      const st = state.showtimes.find(s => s.id === el('posShowtimeSelect').value);
+      const cust = state.customers.find(c => c.id === el('posCustomerSelect').value);
+      const totals = calculateBookingTotals(selectedSeats, st ? st.priceBase : 50000, selectedCombos, state.combos, cust);
+      if (appliedPromotion) totals.promoDiscount = Math.round(totals.ticketTotal * appliedPromotion.percent / 100); else totals.promoDiscount = 0;
+      totals.grandTotal = Math.max(0, totals.grandTotal - totals.promoDiscount);
+      el('summarySeats').textContent = selectedSeats.length ? selectedSeats.slice().sort().join(', ') : 'Chưa chọn';
+      el('summaryTicketTotal').textContent = fmtVND(totals.ticketTotal);
+      el('summaryComboTotal').textContent = fmtVND(totals.comboTotal);
+      const allDiscount = totals.discount + (totals.promoDiscount || 0);
+      el('summaryDiscount').textContent = allDiscount > 0 ? `- ${fmtVND(allDiscount)}` : '0 ₫';
+      el('summaryGrandTotal').textContent = fmtVND(totals.grandTotal);
+    }
+
+    function confirmBooking() {
+      const st = state.showtimes.find(s => s.id === el('posShowtimeSelect').value);
+      if (!st) return showToast('Chưa chọn suất chiếu!', 'error');
+      const check = validateSeatBooking(selectedSeats, st.soldSeats);
+      if (!check.ok) return showToast(check.error, 'error');
+
+      const movie = state.movies.find(m => m.id === st.movieId);
+      const cust = state.customers.find(c => c.id === el('posCustomerSelect').value);
+      const totals = calculateBookingTotals(selectedSeats, st.priceBase, selectedCombos, state.combos, cust);
+      if (appliedPromotion) totals.promoDiscount = Math.round(totals.ticketTotal * appliedPromotion.percent / 100); else totals.promoDiscount = 0;
+      totals.grandTotal = Math.max(0, totals.grandTotal - totals.promoDiscount);
+      for (const [cid, qty] of Object.entries(selectedCombos)) { const product = state.combos.find(c => c.id === cid); if (product && Number(product.stock) < Number(qty)) return showToast(`Không đủ tồn kho: ${product.name}`, 'error'); }
+      const comboItems = Object.entries(selectedCombos)
+        .filter(([, q]) => q > 0)
+        .map(([id, q]) => {
+          const item = state.combos.find(c => c.id === id);
+          return { name: item.name, qty: q, price: item.price };
+        });
+
+      const invId = `HD20261223-${String(state.invoices.length + 1).padStart(3, '0')}`;
+      const invoice = {
+        id: invId,
+        createdAt: new Date().toISOString(),
+        date: new Date().toISOString().slice(0, 10),
+        showtimeId: st.id,
+        movieId: st.movieId,
+        movieTitle: movie ? movie.title : st.movieId,
+        roomId: st.roomId,
+        showDate: st.date,
+        startTime: st.startTime,
+        seats: selectedSeats.slice().sort(),
+        combos: comboItems,
+        customerId: cust ? cust.id : '',
+        customerName: cust ? cust.name : 'Khách lẻ',
+        ticketTotal: totals.ticketTotal,
+        comboTotal: totals.comboTotal,
+        discount: totals.discount + (totals.promoDiscount || 0),
+        promoCode: appliedPromotion ? appliedPromotion.code : '',
+        grandTotal: totals.grandTotal,
+        staff: currentUser ? currentUser.username : 'staff',
+        paymentStatus: 'Đã thanh toán', paymentMethod: 'Tại quầy', status: 'Đã xác nhận'
+      };
+
+      // Atomic update
+      st.soldSeats.push(...invoice.seats);
+      state.invoices.unshift(invoice);
+      if (cust) cust.points += totals.pointsEarned;
+      for (const [cid, qty] of Object.entries(selectedCombos)) { const product = state.combos.find(c => c.id === cid); if (product) product.stock = Math.max(0, Number(product.stock) - Number(qty)); }
+      appliedPromotion = null; el('promoCodeInput').value = ''; el('promoMessage').textContent = 'Có thể bỏ trống nếu không sử dụng khuyến mãi.';
+      saveState();
+
+      selectedSeats = [];
+      selectedCombos = {};
+      renderPosShowtimes();
+      renderCombos();
+      showInvoiceModal(invoice);
+      showToast(`Đặt vé thành công! Mã hóa đơn: ${invId}`);
+    }
+
+    function showInvoiceModal(inv) {
+      el('invModalId').textContent = `Mã HĐ: ${inv.id}`;
+      const comboHtml = inv.combos.length
+        ? inv.combos.map(c => `<div class="flex justify-between"><span>${c.name} × ${c.qty}</span><span>${fmtVND(c.price * c.qty)}</span></div>`).join('')
+        : '<div class="text-slate-400">Không kèm bắp nước</div>';
+      el('invModalBody').innerHTML = `
+        <div class="flex justify-between"><span class="text-slate-500">Phim:</span><span class="font-bold text-right">${inv.movieTitle}</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Phòng / Suất:</span><span class="font-medium">${inv.roomId} · ${inv.showDate} (${inv.startTime})</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Ghế đã đặt:</span><span class="font-bold text-emerald-700">${inv.seats.join(', ')}</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Khách hàng:</span><span>${inv.customerName}</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Thanh toán:</span><span>${inv.paymentStatus || 'Đã thanh toán'}</span></div>
+        <div class="pt-2 border-t border-dashed text-center font-mono text-[10px]">VÉ: ${inv.qrPayload || `CINESTAR|${inv.id}|${inv.showtimeId}|${inv.seats.join(',')}`}</div>
+        <div class="flex justify-between"><span class="text-slate-500">Nhân viên xuất:</span><span>${inv.staff}</span></div>
+        <div class="pt-2 border-t border-slate-200 space-y-1">
+          <div class="font-semibold text-slate-700">Combo kèm theo:</div>
+          ${comboHtml}
+        </div>
+        <div class="pt-2 border-t border-slate-200 space-y-1">
+          <div class="flex justify-between"><span>Tiền vé:</span><span>${fmtVND(inv.ticketTotal)}</span></div>
+          <div class="flex justify-between"><span>Tiền combo:</span><span>${fmtVND(inv.comboTotal)}</span></div>
+          <div class="flex justify-between"><span>Giảm giá:</span><span>- ${fmtVND(inv.discount)}</span></div>
+          <div class="flex justify-between text-sm font-extrabold text-slate-900 pt-1">
+            <span>TỔNG CỘNG:</span><span>${fmtVND(inv.grandTotal)}</span>
+          </div>
+        </div>`;
+      openModal('invoiceModal');
+    }
+
+    // =========================================================================
+    // 7. MOVIES CRUD (US-01)
+    // =========================================================================
+    function renderMovies() {
+      const q = el('movieSearch').value.trim().toLowerCase();
+      const status = el('movieStatusFilter').value;
+      const list = state.movies.filter(m => {
+        const matchQ = !q || m.title.toLowerCase().includes(q) || m.director.toLowerCase().includes(q) || m.genre.toLowerCase().includes(q);
+        const matchS = status === 'all' || m.status === status;
+        return matchQ && matchS;
+      });
+      el('moviesGrid').innerHTML = list.length ? list.map(m => `
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden flex flex-col">
+          <div class="h-24 bg-gradient-to-br ${m.gradient || 'from-amber-600 to-slate-900'} p-4 flex items-end justify-between">
+            <span class="px-2 py-0.5 rounded bg-black/50 text-amber-300 text-xs font-bold">${m.rating}</span>
+            <span class="px-2 py-0.5 rounded bg-black/50 text-white text-xs">${m.duration} phút</span>
+          </div>
+          <div class="p-4 flex-1 flex flex-col gap-2">
+            <div class="font-bold text-white text-base">${m.title}</div>
+            <div class="text-xs text-slate-400">${m.genre} · Đạo diễn: ${m.director}</div>
+            <div class="pt-1">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${m.status === 'Đang chiếu' ? 'bg-emerald-500/15 text-emerald-300' : m.status === 'Sắp chiếu' ? 'bg-sky-500/15 text-sky-300' : 'bg-slate-700 text-slate-300'}">${m.status}</span>
+            </div>
+            <div class="mt-auto pt-3 border-t border-slate-800 flex justify-end gap-2">
+              <button type="button" data-edit-movie="${m.id}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer">Sửa</button>
+              <button type="button" data-del-movie="${m.id}" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-xs text-rose-300 cursor-pointer">Xóa</button>
+            </div>
+          </div>
+        </div>`).join('') : '<div class="col-span-full text-center text-sm text-slate-400 py-8">Không tìm thấy phim phù hợp.</div>';
+    }
+
+    // =========================================================================
+    // 8. SHOWTIMES CRUD + OVERLAP CHECK (US-02)
+    // =========================================================================
+    function renderShowtimes() {
+      const roomFilter = el('stRoomFilter');
+      const prevRoom = roomFilter.value;
+      roomFilter.innerHTML = `<option value="all">Tất cả phòng chiếu</option>` +
+        state.rooms.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+      roomFilter.value = prevRoom;
+
+      const rVal = roomFilter.value;
+      const dVal = el('stDateFilter').value;
+      const mMap = getMoviesMap();
+      const list = state.showtimes.filter(st => (rVal === 'all' || st.roomId === rVal) && (!dVal || st.date === dVal));
+      el('showtimesTableBody').innerHTML = list.length ? list.map(st => {
+        const m = mMap[st.movieId];
+        const end = minutesToTime(timeToMinutes(st.startTime) + (m ? m.duration : 120));
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="px-4 py-3 font-medium text-white">${m ? m.title : st.movieId}</td>
+            <td class="px-4 py-3 text-slate-300">${st.roomId}</td>
+            <td class="px-4 py-3 text-slate-300">${st.date}</td>
+            <td class="px-4 py-3 text-amber-400 font-medium">${st.startTime} - ${end}</td>
+            <td class="px-4 py-3 text-slate-300">${st.soldSeats.length} / 40</td>
+            <td class="px-4 py-3 text-right">
+              <button type="button" data-del-st="${st.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-xs text-rose-300 cursor-pointer">Xóa</button>
+            </td>
+          </tr>`;
+      }).join('') : '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">Không có suất chiếu phù hợp bộ lọc.</td></tr>';
+    }
+
+    // =========================================================================
+    // 9. CUSTOMERS & INVOICES
+    // =========================================================================
+    function renderCustomers() {
+      const q = el('customerSearch').value.trim().toLowerCase();
+      const list = state.customers.filter(c => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q));
+      el('customersTableBody').innerHTML = list.length ? list.map(c => {
+        const tier = getCustomerTier(c.points);
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="px-4 py-3 font-mono text-xs text-slate-400">${c.id}</td>
+            <td class="px-4 py-3 font-medium text-white">${c.name}</td>
+            <td class="px-4 py-3 text-slate-300">${c.phone}</td>
+            <td class="px-4 py-3 text-slate-400">${c.registeredAt}</td>
+            <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs border ${tier.cls}">${c.points} đ · ${tier.label}</span></td>
+            <td class="px-4 py-3 text-right">
+              <button type="button" data-del-cust="${c.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-xs text-rose-300 cursor-pointer">Xóa</button>
+            </td>
+          </tr>`;
+      }).join('') : '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">Không tìm thấy khách hàng.</td></tr>';
+    }
+
+    function renderInvoices() {
+      const q = el('invoiceSearch').value.trim().toLowerCase();
+      const list = state.invoices.filter(i => !q || i.id.toLowerCase().includes(q) || i.movieTitle.toLowerCase().includes(q) || i.seats.join(' ').toLowerCase().includes(q));
+      el('invoicesTableBody').innerHTML = list.length ? list.map(i => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="px-4 py-3 font-mono text-xs text-amber-400">${i.id}</td>
+          <td class="px-4 py-3 text-xs text-slate-300">${i.date}</td>
+          <td class="px-4 py-3"><div class="font-medium text-white">${i.movieTitle}</div><div class="text-xs text-slate-400">${i.roomId} · ${i.startTime}</div></td>
+          <td class="px-4 py-3 text-xs text-emerald-400 font-medium">${i.seats.join(', ')}</td>
+          <td class="px-4 py-3 text-xs text-slate-300">${i.customerName}</td>
+          <td class="px-4 py-3 text-right font-semibold text-white">${fmtVND(i.grandTotal)}</td>
+          <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+            <button type="button" data-view-inv="${i.id}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer">In</button>
+            <button type="button" data-cancel-inv="${i.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-xs text-rose-300 cursor-pointer">Hủy vé</button>
+          </td>
+        </tr>`).join('') : '<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">Chưa có hóa đơn phù hợp.</td></tr>';
+    }
+
+    // =========================================================================
+    // CINEMA ADMINISTRATION: ROOMS, STAFF, CONCESSIONS, PROMOTIONS
+    function renderManagement() {
+      el('roomsAdminBody').innerHTML = state.rooms.map(r => `<tr><td class="py-2 font-mono">${r.id}</td><td>${r.name}</td><td>${Number(r.rows) * Number(r.cols)} ghế (${r.rows}×${r.cols})</td><td class="text-right"><button data-room-delete="${r.id}" class="text-rose-300">Xóa</button></td></tr>`).join('');
+      el('staffAdminBody').innerHTML = state.employees.map(e => `<tr><td class="py-2">${e.fullName}</td><td>${e.username}</td><td>${e.role}</td><td>${e.active === false ? 'Đã khóa' : 'Hoạt động'}</td><td class="text-right"><button data-staff-toggle="${e.username}" class="text-amber-300">${e.active === false ? 'Mở khóa' : 'Khóa'}</button></td></tr>`).join('');
+      el('combosAdminBody').innerHTML = state.combos.map(c => `<tr><td class="py-2">${c.name}</td><td>${fmtVND(c.price)}</td><td>${c.stock}</td><td class="text-right"><button data-combo-delete="${c.id}" class="text-rose-300">Xóa</button></td></tr>`).join('');
+      el('promosAdminBody').innerHTML = state.promotions.map(p => `<tr><td class="py-2 font-bold text-amber-300">${p.code}</td><td>${p.percent}%</td><td>${p.startDate} → ${p.endDate}</td><td class="text-right"><button data-promo-toggle="${p.code}" class="text-amber-300">${p.active === false ? 'Bật' : 'Tắt'}</button></td></tr>`).join('');
+    }
+
+    // ONLINE BOOKINGS, PAYMENTS, E-TICKETS, STAFF SHIFTS, SUPPLIERS, EXPENSES, REVIEWS
+    function renderOperations() {
+      el('onlineShowtime').innerHTML = '<option value="">Chọn suất chiếu</option>' + state.showtimes.map(st => { const m=state.movies.find(x=>x.id===st.movieId); return `<option value="${st.id}">${m?.title||st.movieId} · ${st.date} ${st.startTime} · ${st.roomId}</option>`; }).join('');
+      el('onlineBookingsBody').innerHTML = state.onlineBookings.map(b=>`<tr class="border-t border-slate-800"><td class="py-2 font-mono">${b.id}</td><td>${b.showtimeId}<br>${b.seats.join(', ')}</td><td>${b.status}</td><td class="text-right">${b.status==='Chờ thanh toán'?`<button data-pay-booking="${b.id}" class="text-emerald-300">Thanh toán</button>`:''} <button data-cancel-booking="${b.id}" class="text-rose-300 ml-2">Hủy</button></td></tr>`).join('') || '<tr><td colspan="4" class="py-3 text-slate-500">Chưa có yêu cầu đặt vé.</td></tr>';
+      el('eTicketsBody').innerHTML = state.invoices.map(i=>`<tr class="border-t border-slate-800"><td class="py-2 font-mono">${i.id}</td><td>${i.customerName}</td><td>${i.paymentStatus||'Đã thanh toán'}</td><td class="text-right"><button data-ticket="${i.id}" class="text-amber-300">Xem vé QR</button></td></tr>`).join('') || '<tr><td colspan="4" class="py-3 text-slate-500">Chưa có vé.</td></tr>';
+      el('shiftEmployee').innerHTML = state.employees.map(e=>`<option value="${e.username}">${e.fullName}</option>`).join('');
+      el('shiftsList').innerHTML = state.shifts.map(x=>`<div class="flex justify-between border-b border-slate-800 py-1"><span>${x.date} · ${x.shift} · ${x.employee}</span><button data-del-shift="${x.id}" class="text-rose-300">Xóa</button></div>`).join('') || '<span class="text-slate-500">Chưa phân ca.</span>';
+      el('stockSupplier').innerHTML = state.suppliers.map(x=>`<option value="${x.id}">${x.name}</option>`).join('');
+      el('stockCombo').innerHTML = state.combos.map(x=>`<option value="${x.id}">${x.name} (tồn ${x.stock})</option>`).join('');
+      el('suppliersList').innerHTML = state.suppliers.map(x=>`<div>${x.name} · ${x.phone||'Chưa có SĐT'}</div>`).join('') || '<span class="text-slate-500">Chưa có nhà cung cấp.</span>';
+      el('expensesList').innerHTML = state.expenses.map(x=>`<div class="flex justify-between border-b border-slate-800 py-1"><span>${x.date} · ${x.name}</span><b>${fmtVND(x.amount)}</b></div>`).join('') || '<span class="text-slate-500">Chưa có khoản chi.</span>';
+      el('expenseTotal').textContent = 'Tổng chi phí: ' + fmtVND(state.expenses.reduce((a,x)=>a+Number(x.amount),0));
+      el('reviewMovie').innerHTML = state.movies.map(m=>`<option value="${m.id}">${m.title}</option>`).join('');
+      el('reviewsList').innerHTML = state.reviews.map(r=>`<div class="border-b border-slate-800 pb-2"><b>${r.movieTitle}</b> · ${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}<div class="text-slate-300">${r.name}: ${r.comment}</div></div>`).join('') || '<span class="text-slate-500">Chưa có đánh giá.</span>';
+    }
+    function createPaidInvoiceFromBooking(b) {
+      const st=state.showtimes.find(x=>x.id===b.showtimeId); if(!st) return showToast('Suất chiếu không còn tồn tại.','error');
+      const valid=validateSeatBooking(b.seats,st.soldSeats); if(!valid.ok) return showToast(valid.error,'error');
+      const movie=state.movies.find(x=>x.id===st.movieId); const ticketTotal=b.seats.reduce((sum,seat)=>sum+getSeatPrice(seat,st.priceBase),0);
+      const id='HD'+Date.now(); const inv={id,createdAt:new Date().toISOString(),date:new Date().toISOString().slice(0,10),showtimeId:st.id,movieId:st.movieId,movieTitle:movie?.title||st.movieId,roomId:st.roomId,showDate:st.date,startTime:st.startTime,seats:b.seats,combos:[],customerId:'',customerName:b.customerName,customerPhone:b.phone,ticketTotal,comboTotal:0,discount:0,grandTotal:ticketTotal,staff:'online',paymentStatus:'Đã thanh toán',paymentMethod:'Mô phỏng trực tuyến',bookingId:b.id,qrPayload:`CINESTAR|${id}|${st.id}|${b.seats.join(',')}`};
+      st.soldSeats.push(...b.seats); state.invoices.unshift(inv); b.status='Đã thanh toán'; b.invoiceId=id; b.paidAt=new Date().toISOString(); saveState(); renderOperations(); showTicket(inv); showToast('Thanh toán thành công, vé điện tử đã phát hành.');
+    }
+    function showTicket(inv) { el('qrTicketPanel').classList.remove('hidden'); el('qrTicketInfo').textContent=`${inv.movieTitle} · ${inv.showDate} ${inv.startTime} · ${inv.roomId} · Ghế ${inv.seats.join(', ')}`; const payload=inv.qrPayload||`CINESTAR|${inv.id}|${inv.showtimeId}|${inv.seats.join(',')}`; el('qrTicketCode').innerHTML=''; el('qrTicketPayload').textContent=payload; if(window.QRCode) new QRCode(el('qrTicketCode'),{text:payload,width:150,height:150,correctLevel:QRCode.CorrectLevel.M}); else el('qrTicketCode').textContent='Không tải được thư viện QR; dùng mã vé: '+payload; }
+
+    // =========================================================================
+    // 10. DOCS, BACKLOG & LIVE AAA UNIT TESTS (INF84333)
+    // =========================================================================
+    const BACKLOG = [
+      { id: 'US-01', jira: 'QLRCP-6', story: 'Là Quản lý, tôi muốn thêm/sửa/xóa thông tin phim để cập nhật danh mục phim chiếu tại rạp.', ac: 'Kiểm tra tên, thể loại, thời lượng > 0; lọc theo trạng thái Đang chiếu / Sắp chiếu.', status: 'Done' },
+      { id: 'US-02', jira: 'QLRCP-7', story: 'Là Quản lý, tôi muốn sắp xếp lịch chiếu để tránh trùng phòng và khung giờ.', ac: 'Chặn tạo suất chiếu trùng phòng + thời lượng + 15 phút dọn phòng.', status: 'Done' },
+      { id: 'US-03', jira: 'QLRCP-8', story: 'Là Nhân viên, tôi muốn xem sơ đồ ghế để tư vấn chỗ ngồi trực quan cho khách.', ac: 'Sinh động ma trận 5×8 (40 ghế), phân biệt Trống / VIP / Đôi / Đang chọn / Đã bán.', status: 'Done' },
+      { id: 'US-04', jira: 'QLRCP-9', story: 'Là Nhân viên, tôi muốn bán vé, chọn ghế và xuất hóa đơn.', ac: 'Chặn đặt ghế trùng, tính tiền tự động (vé + combo - giảm giá), khóa ghế & in hóa đơn.', status: 'Done' },
+      { id: 'US-05', jira: 'QLRCP-10', story: 'Là Quản lý, tôi muốn xem báo cáo doanh thu theo ngày/tháng.', ac: 'Biểu đồ cột động theo ngày/tháng, KPI lấp đầy ghế, Top phim, xuất file CSV.', status: 'Done' }
+    ];
+
+    function renderDocs() {
+      el('backlogList').innerHTML = BACKLOG.map(b => `
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-amber-400">${b.id} (${b.jira})</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">${b.status}</span>
+          </div>
+          <div class="text-slate-200">${b.story}</div>
+          <div class="text-slate-400"><span class="text-slate-300 font-medium">AC:</span> ${b.ac}</div>
+        </div>`).join('');
+    }
+
+    function runUnitTests() {
+      const tests = [
+        {
+          name: 'testSeatPricingStandardVipCouple()',
+          fn: () => {
+            // Arrange
+            const base = 50000;
+            // Act
+            const std = getSeatPrice('A1', base);
+            const vip = getSeatPrice('D2', base);
+            const couple = getSeatPrice('E5', base);
+            // Assert
+            return { pass: std === 50000 && vip === 70000 && couple === 110000, detail: `A1=${std}, D2=${vip}, E5=${couple}` };
+          }
+        },
+        {
+          name: 'testBookingTotalWithMemberDiscount()',
+          fn: () => {
+            // Arrange
+            const seats = ['A1', 'A2']; // 100,000
+            const combos = { CB1: 1 }; // 65,000
+            const catalog = [{ id: 'CB1', price: 65000 }];
+            const goldCust = { points: 250 }; // 10% ticket discount = 10,000
+            // Act
+            const res = calculateBookingTotals(seats, 50000, combos, catalog, goldCust);
+            // Assert
+            return { pass: res.grandTotal === 155000 && res.discount === 10000 && res.pointsEarned === 15, detail: `grandTotal=${res.grandTotal}, discount=${res.discount}, points=${res.pointsEarned}` };
+          }
+        },
+        {
+          name: 'testShowtimeOverlapConflictDetected()',
+          fn: () => {
+            // Arrange
+            const moviesMap = { M1: { title: 'Mưa Đỏ', duration: 120 } };
+            const existing = [{ id: 'ST1', movieId: 'M1', roomId: 'P1', date: '2026-12-23', startTime: '09:00' }];
+            const cand = { movieId: 'M1', roomId: 'P1', date: '2026-12-23', startTime: '11:00' }; // 09:00 + 120 + 15 = 11:15
+            // Act
+            const res = checkShowtimeOverlap(existing, moviesMap, cand);
+            // Assert
+            return { pass: res.conflict === true, detail: res.reason };
+          }
+        },
+        {
+          name: 'testShowtimeNoConflictAfterBuffer()',
+          fn: () => {
+            // Arrange
+            const moviesMap = { M1: { title: 'Mưa Đỏ', duration: 120 } };
+            const existing = [{ id: 'ST1', movieId: 'M1', roomId: 'P1', date: '2026-12-23', startTime: '09:00' }];
+            const cand = { movieId: 'M1', roomId: 'P1', date: '2026-12-23', startTime: '11:20' };
+            // Act
+            const res = checkShowtimeOverlap(existing, moviesMap, cand);
+            // Assert
+            return { pass: res.conflict === false, detail: 'Hợp lệ sau 15 phút dọn phòng' };
+          }
+        },
+        {
+          name: 'testValidateSeatBookingBlocksSoldSeat()',
+          fn: () => {
+            // Arrange
+            const sold = ['A1', 'B3'];
+            // Act
+            const res = validateSeatBooking(['A1', 'C2'], sold);
+            // Assert
+            return { pass: res.ok === false, detail: res.error };
+          }
+        },
+        {
+          name: 'testValidateSeatBookingRejectsEmpty()',
+          fn: () => {
+            // Arrange & Act
+            const res = validateSeatBooking([], ['A1']);
+            // Assert
+            return { pass: res.ok === false, detail: res.error };
+          }
+        }
+      ];
+
+      let passed = 0;
+      el('testResultsList').innerHTML = tests.map(t => {
+        const r = t.fn();
+        if (r.pass) passed++;
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl border ${r.pass ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-rose-500/10 border-rose-500/30'} text-xs">
+            <span class="font-mono font-semibold ${r.pass ? 'text-emerald-300' : 'text-rose-300'}">${r.pass ? 'PASS' : 'FAIL'} · ${t.name}</span>
+            <span class="text-slate-300">${r.detail}</span>
+          </div>`;
+      }).join('');
+      el('testSummary').innerHTML = `Kết quả chạy test: <span class="font-bold text-emerald-400">${passed}/${tests.length} test cases PASS</span> (chuẩn Arrange → Act → Assert).`;
+      showToast(`Đã chạy ${tests.length} Unit Test: ${passed}/${tests.length} PASS!`);
+    }
+
+    // =========================================================================
+    // 11. EVENT LISTENERS
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+
+      // Login
+      el('loginForm').addEventListener('submit', e => {
+        e.preventDefault();
+        doLogin(el('loginUser').value, el('loginPass').value);
+      });
+      document.querySelectorAll('[data-quick-login]').forEach(btn => {
+        btn.addEventListener('click', () => doLogin(btn.dataset.quickLogin, '123'));
+      });
+      el('logoutBtn').addEventListener('click', () => {
+        currentUser = null;
+        el('appShell').classList.add('hidden');
+        el('loginView').classList.remove('hidden');
+      });
+
+      // Mobile drawer
+      el('mobileMenuBtn').addEventListener('click', () => {
+        el('sidebarNav').classList.toggle('hidden');
+        el('sidebarFooter').classList.toggle('hidden');
+      });
+
+      // Sidebar nav
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Close modals
+      document.querySelectorAll('[data-close-modal]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+      });
+      el('confirmOkBtn').addEventListener('click', () => {
+        closeModal('confirmModal');
+        if (pendingConfirmAction) { pendingConfirmAction(); pendingConfirmAction = null; }
+      });
+
+      // Reset demo data
+      el('resetDemoBtn').addEventListener('click', () => {
+        askConfirm('Khôi phục toàn bộ dữ liệu phim, lịch chiếu, khách hàng và hóa đơn về mặc định?', () => {
+          state = createSeedData();
+          saveState();
+          selectedSeats = [];
+          selectedCombos = {};
+          renderActiveTab();
+          showToast('Đã khôi phục dữ liệu mẫu!');
+        });
+      });
+
+      // Dashboard controls
+      document.querySelectorAll('.chart-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => { chartMode = btn.dataset.chartMode; renderDashboard(); });
+      });
+      el('exportCsvBtn').addEventListener('click', exportRevenueCsv);
+
+      // POS controls
+      el('posMovieSelect').addEventListener('change', renderPosShowtimes);
+      el('posShowtimeSelect').addEventListener('change', () => { selectedSeats = []; renderSeatGrid(); updateBookingSummary(); });
+      el('posCustomerSelect').addEventListener('change', updateBookingSummary);
+      el('clearSelectionBtn').addEventListener('click', () => { selectedSeats = []; renderSeatGrid(); updateBookingSummary(); });
+      el('confirmBookingBtn').addEventListener('click', confirmBooking);
+      el('printInvoiceBtn').addEventListener('click', () => window.print());
+
+      el('seatGrid').addEventListener('click', e => {
+        const btn = e.target.closest('[data-seat]');
+        if (!btn || btn.disabled) return;
+        const code = btn.dataset.seat;
+        if (selectedSeats.includes(code)) selectedSeats = selectedSeats.filter(s => s !== code);
+        else selectedSeats.push(code);
+        renderSeatGrid();
+        updateBookingSummary();
+      });
+
+      el('comboList').addEventListener('click', e => {
+        const inc = e.target.closest('[data-combo-inc]');
+        const dec = e.target.closest('[data-combo-dec]');
+        if (inc) {
+          const id = inc.dataset.comboInc;
+          selectedCombos[id] = Number(selectedCombos[id] || 0) + 1;
+          renderCombos(); updateBookingSummary();
+        }
+        if (dec) {
+          const id = dec.dataset.comboDec;
+          selectedCombos[id] = Math.max(0, Number(selectedCombos[id] || 0) - 1);
+          renderCombos(); updateBookingSummary();
+        }
+      });
+
+      // Movies controls
+      el('movieSearch').addEventListener('input', renderMovies);
+      el('movieStatusFilter').addEventListener('change', renderMovies);
+      el('addMovieBtn').addEventListener('click', () => {
+        el('movieModalTitle').textContent = 'Thêm phim mới';
+        el('movieIdInput').value = '';
+        el('movieForm').reset();
+        el('movieDurationInput').value = 120;
+        openModal('movieModal');
+      });
+      el('moviesGrid').addEventListener('click', e => {
+        const editBtn = e.target.closest('[data-edit-movie]');
+        const delBtn = e.target.closest('[data-del-movie]');
+        if (editBtn) {
+          const m = state.movies.find(x => x.id === editBtn.dataset.editMovie);
+          if (!m) return;
+          el('movieModalTitle').textContent = 'Cập nhật thông tin phim';
+          el('movieIdInput').value = m.id;
+          el('movieTitleInput').value = m.title;
+          el('movieGenreInput').value = m.genre;
+          el('movieDurationInput').value = m.duration;
+          el('movieRatingInput').value = m.rating;
+          el('movieStatusInput').value = m.status;
+          el('movieDirectorInput').value = m.director;
+          openModal('movieModal');
+        }
+        if (delBtn) {
+          const id = delBtn.dataset.delMovie;
+          askConfirm('Xóa phim này sẽ xóa luôn các suất chiếu liên quan. Tiếp tục?', () => {
+            state.movies = state.movies.filter(m => m.id !== id);
+            state.showtimes = state.showtimes.filter(st => st.movieId !== id);
+            saveState(); renderMovies();
+            showToast('Đã xóa phim!');
+          });
+        }
+      });
+      el('movieForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const id = el('movieIdInput').value;
+        const payload = {
+          title: el('movieTitleInput').value.trim(),
+          genre: el('movieGenreInput').value.trim(),
+          duration: Number(el('movieDurationInput').value),
+          rating: el('movieRatingInput').value,
+          status: el('movieStatusInput').value,
+          director: el('movieDirectorInput').value.trim()
+        };
+        if (id) {
+          const m = state.movies.find(x => x.id === id);
+          Object.assign(m, payload);
+          showToast('Đã cập nhật phim!');
+        } else {
+          state.movies.unshift({ id: 'M' + (Date.now() % 100000), ...payload, gradient: 'from-violet-600 via-purple-900 to-slate-900' });
+          showToast('Đã thêm phim mới!');
+        }
+        saveState(); closeModal('movieModal'); renderMovies();
+      });
+
+      // Showtimes controls
+      el('stRoomFilter').addEventListener('change', renderShowtimes);
+      el('stDateFilter').addEventListener('change', renderShowtimes);
+      el('addShowtimeBtn').addEventListener('click', () => {
+        el('stMovieInput').innerHTML = state.movies.map(m => `<option value="${m.id}">${m.title} (${m.duration}p)</option>`).join('');
+        el('stRoomInput').innerHTML = state.rooms.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+        el('stDateInput').value = new Date().toISOString().slice(0, 10);
+        el('stError').classList.add('hidden');
+        openModal('showtimeModal');
+      });
+      el('showtimeForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const cand = {
+          id: 'ST' + (Date.now() % 100000),
+          movieId: el('stMovieInput').value,
+          roomId: el('stRoomInput').value,
+          date: el('stDateInput').value,
+          startTime: el('stTimeInput').value,
+          priceBase: Number(el('stPriceInput').value),
+          soldSeats: []
+        };
+        const check = checkShowtimeOverlap(state.showtimes, getMoviesMap(), cand);
+        if (check.conflict) {
+          el('stError').textContent = check.reason;
+          el('stError').classList.remove('hidden');
+          return;
+        }
+        state.showtimes.push(cand);
+        saveState(); closeModal('showtimeModal'); renderShowtimes();
+        showToast('Đã thêm suất chiếu mới (không trùng lịch)!');
+      });
+      el('showtimesTableBody').addEventListener('click', e => {
+        const delBtn = e.target.closest('[data-del-st]');
+        if (!delBtn) return;
+        const id = delBtn.dataset.delSt;
+        askConfirm('Xóa suất chiếu này?', () => {
+          state.showtimes = state.showtimes.filter(st => st.id !== id);
+          saveState(); renderShowtimes();
+          showToast('Đã xóa suất chiếu!');
+        });
+      });
+
+      // Customers controls
+      el('customerSearch').addEventListener('input', renderCustomers);
+      el('addCustomerBtn').addEventListener('click', () => {
+        el('customerForm').reset();
+        openModal('customerModal');
+      });
+      el('customerForm').addEventListener('submit', e => {
+        e.preventDefault();
+        state.customers.push({
+          id: 'KH' + String(state.customers.length + 1).padStart(2, '0'),
+          name: el('custNameInput').value.trim(),
+          phone: el('custPhoneInput').value.trim(),
+          registeredAt: '2026-12-23',
+          points: 0
+        });
+        saveState(); closeModal('customerModal'); renderCustomers();
+        showToast('Đã thêm khách hàng thành viên!');
+      });
+      el('customersTableBody').addEventListener('click', e => {
+        const delBtn = e.target.closest('[data-del-cust]');
+        if (!delBtn) return;
+        const id = delBtn.dataset.delCust;
+        askConfirm('Xóa khách hàng thành viên này?', () => {
+          state.customers = state.customers.filter(c => c.id !== id);
+          saveState(); renderCustomers();
+          showToast('Đã xóa khách hàng!');
+        });
+      });
+
+      // Invoices controls
+      el('invoiceSearch').addEventListener('input', renderInvoices);
+      el('invoicesTableBody').addEventListener('click', e => {
+        const viewBtn = e.target.closest('[data-view-inv]');
+        const cancelBtn = e.target.closest('[data-cancel-inv]');
+        if (viewBtn) {
+          const inv = state.invoices.find(i => i.id === viewBtn.dataset.viewInv);
+          if (inv) showInvoiceModal(inv);
+        }
+        if (cancelBtn) {
+          const id = cancelBtn.dataset.cancelInv;
+          askConfirm(`Hủy hóa đơn ${id} và hoàn trả lại ghế trống?`, () => {
+            const inv = state.invoices.find(i => i.id === id);
+            if (inv) {
+              const st = state.showtimes.find(s => s.id === inv.showtimeId);
+              if (st) st.soldSeats = st.soldSeats.filter(seat => !inv.seats.includes(seat));
+              (inv.combos || []).forEach(line => { const product = state.combos.find(c => c.name === line.name); if (product) product.stock = Number(product.stock || 0) + Number(line.qty || 0); });
+              const member = state.customers.find(c => c.id === inv.customerId);
+              if (member) member.points = Math.max(0, Number(member.points || 0) - Math.floor(Number(inv.grandTotal || 0) / 10000));
+              inv.status = 'Đã hủy'; inv.paymentStatus = 'Đã hoàn tiền'; inv.refundedAt = new Date().toISOString(); const online=state.onlineBookings.find(b=>b.id===inv.bookingId); if(online) online.status='Đã hoàn tiền';
+              saveState(); renderInvoices();
+              showToast(`Đã hủy vé ${id}, hoàn ghế và ghi nhận hoàn tiền!`);
+            }
+          });
+        }
+      });
+
+      // Promotion application
+      el('applyPromoBtn').addEventListener('click', () => {
+        const code = el('promoCodeInput').value.trim().toUpperCase();
+        const today = new Date().toISOString().slice(0,10);
+        const promo = state.promotions.find(p => p.code === code && p.active !== false && p.startDate <= today && p.endDate >= today);
+        if (!promo) { appliedPromotion = null; el('promoMessage').textContent = 'Mã không hợp lệ, đã hết hạn hoặc chưa đến ngày áp dụng.'; el('promoMessage').className = 'text-[11px] text-rose-300'; }
+        else { appliedPromotion = promo; el('promoMessage').textContent = `Đã áp dụng mã ${promo.code}: giảm ${promo.percent}% tiền vé.`; el('promoMessage').className = 'text-[11px] text-emerald-300'; }
+        updateBookingSummary();
+      });
+
+      // Cinema administration forms
+      el('roomForm').addEventListener('submit', e => { e.preventDefault(); const name=el('roomNameInput').value.trim(); const rows=Number(el('roomRowsInput').value), cols=Number(el('roomColsInput').value); if(state.rooms.some(r=>r.name.toLowerCase()===name.toLowerCase())) return showToast('Tên phòng đã tồn tại.','error'); const id='P'+(Math.max(0,...state.rooms.map(r=>Number(String(r.id).replace(/\D/g,''))||0))+1); state.rooms.push({id,name,rows,cols}); saveState(); e.target.reset(); el('roomRowsInput').value=5; el('roomColsInput').value=8; renderManagement(); showToast('Đã thêm phòng chiếu.'); });
+      el('staffForm').addEventListener('submit', e => { e.preventDefault(); const username=el('staffUserInput').value.trim(); if(state.employees.some(x=>x.username.toLowerCase()===username.toLowerCase())) return showToast('Tên đăng nhập đã tồn tại.','error'); state.employees.push({username,password:el('staffPassInput').value,fullName:el('staffNameInput').value.trim(),role:el('staffRoleInput').value,active:true}); saveState(); e.target.reset(); renderManagement(); showToast('Đã tạo tài khoản nhân viên.'); });
+      el('comboForm').addEventListener('submit', e => { e.preventDefault(); state.combos.push({id:'CB'+Date.now(),name:el('comboNameInput').value.trim(),price:Number(el('comboPriceInput').value),stock:Number(el('comboStockInput').value)}); saveState(); e.target.reset(); renderManagement(); showToast('Đã thêm sản phẩm.'); });
+      el('promoForm').addEventListener('submit', e => { e.preventDefault(); const code=el('promoCodeAdminInput').value.trim().toUpperCase(); const startDate=el('promoStartInput').value,endDate=el('promoEndInput').value; if(startDate>endDate) return showToast('Ngày kết thúc phải sau ngày bắt đầu.','error'); if(state.promotions.some(p=>p.code===code)) return showToast('Mã khuyến mãi đã tồn tại.','error'); state.promotions.push({code,percent:Number(el('promoPercentInput').value),startDate,endDate,active:true}); saveState(); e.target.reset(); renderManagement(); showToast('Đã tạo chương trình khuyến mãi.'); });
+      ['roomsAdminBody','staffAdminBody','combosAdminBody','promosAdminBody'].forEach(id => el(id).addEventListener('click', e => {
+        const room=e.target.closest('[data-room-delete]'); const staff=e.target.closest('[data-staff-toggle]'); const combo=e.target.closest('[data-combo-delete]'); const promo=e.target.closest('[data-promo-toggle]');
+        if(room){const rid=room.dataset.roomDelete;if(state.showtimes.some(st=>st.roomId===rid)) return showToast('Không thể xóa phòng đang có lịch chiếu.','error');askConfirm('Xóa phòng chiếu này?',()=>{state.rooms=state.rooms.filter(r=>r.id!==rid);saveState();renderManagement();showToast('Đã xóa phòng.');});}
+        if(staff){const emp=state.employees.find(x=>x.username===staff.dataset.staffToggle);if(emp.username===currentUser.username)return showToast('Không thể tự khóa tài khoản đang đăng nhập.','error');emp.active=emp.active===false;saveState();renderManagement();showToast('Đã cập nhật trạng thái tài khoản.');}
+        if(combo){const cid=combo.dataset.comboDelete;if(Object.values(selectedCombos).some(q=>q>0)&&selectedCombos[cid])return showToast('Sản phẩm đang được chọn trong đơn hiện tại.','error');askConfirm('Xóa sản phẩm combo này?',()=>{state.combos=state.combos.filter(c=>c.id!==cid);saveState();renderManagement();showToast('Đã xóa sản phẩm.');});}
+        if(promo){const item=state.promotions.find(x=>x.code===promo.dataset.promoToggle);item.active=item.active===false;saveState();renderManagement();showToast('Đã cập nhật khuyến mãi.');}
+      }));
+
+      // Online booking and payment workflow
+      el('onlineBookingForm').addEventListener('submit', e => { e.preventDefault(); const st=state.showtimes.find(x=>x.id===el('onlineShowtime').value); if(!st)return showToast('Vui lòng chọn suất chiếu.','error'); const seats=el('onlineSeats').value.toUpperCase().split(',').map(x=>x.trim()).filter(Boolean); const check=validateSeatBooking(seats,st.soldSeats); if(!check.ok)return showToast(check.error,'error'); const room=state.rooms.find(r=>r.id===st.roomId); const maxRows=room?.rows||5,maxCols=room?.cols||8; if(seats.some(code=>{const m=code.match(/^([A-Z])(\d+)$/);return !m||m[1].charCodeAt(0)-64>maxRows||Number(m[2])>maxCols;}))return showToast('Mã ghế không hợp lệ với phòng chiếu.','error'); const id='BK'+Date.now(); state.onlineBookings.unshift({id,showtimeId:st.id,seats,customerName:el('onlineCustomer').value.trim(),phone:el('onlinePhone').value.trim(),status:'Chờ thanh toán',createdAt:new Date().toISOString()}); saveState(); e.target.reset(); renderOperations(); showToast('Đã tạo yêu cầu đặt vé, vui lòng xác nhận thanh toán.'); });
+      el('onlineBookingsBody').addEventListener('click',e=>{const pay=e.target.closest('[data-pay-booking]');const cancel=e.target.closest('[data-cancel-booking]');if(pay){const b=state.onlineBookings.find(x=>x.id===pay.dataset.payBooking);if(b)createPaidInvoiceFromBooking(b);}if(cancel){const b=state.onlineBookings.find(x=>x.id===cancel.dataset.cancelBooking);if(b&&b.status==='Đã thanh toán')return showToast('Vé đã thanh toán; hãy thực hiện hủy/hoàn tiền ở mục hóa đơn.','error');if(b){b.status='Đã hủy';saveState();renderOperations();}}});
+      el('eTicketsBody').addEventListener('click',e=>{const b=e.target.closest('[data-ticket]');if(b){const inv=state.invoices.find(x=>x.id===b.dataset.ticket);if(inv)showTicket(inv);}});
+      el('printTicketBtn').addEventListener('click',()=>window.print());
+      el('shiftDate').value=new Date().toISOString().slice(0,10); el('expenseDate').value=new Date().toISOString().slice(0,10);
+      el('shiftForm').addEventListener('submit',e=>{e.preventDefault();state.shifts.push({id:'CA'+Date.now(),employee:el('shiftEmployee').value,date:el('shiftDate').value,shift:el('shiftName').value});saveState();renderOperations();showToast('Đã phân ca nhân viên.');});
+      el('shiftsList').addEventListener('click',e=>{const b=e.target.closest('[data-del-shift]');if(b){state.shifts=state.shifts.filter(x=>x.id!==b.dataset.delShift);saveState();renderOperations();}});
+      el('supplierForm').addEventListener('submit',e=>{e.preventDefault();state.suppliers.push({id:'NCC'+Date.now(),name:el('supplierName').value.trim(),phone:el('supplierPhone').value.trim()});saveState();e.target.reset();renderOperations();showToast('Đã thêm nhà cung cấp.');});
+      el('stockInForm').addEventListener('submit',e=>{e.preventDefault();const item=state.combos.find(x=>x.id===el('stockCombo').value);const qty=Number(el('stockQty').value);if(!item||!state.suppliers.length)return showToast('Cần tạo nhà cung cấp và sản phẩm trước.','error');item.stock=Number(item.stock||0)+qty;state.stockReceipts.push({id:'PN'+Date.now(),supplierId:el('stockSupplier').value,comboId:item.id,qty,date:new Date().toISOString()});saveState();renderOperations();showToast('Đã nhập kho và cập nhật tồn.');});
+      el('expenseForm').addEventListener('submit',e=>{e.preventDefault();state.expenses.unshift({id:'CP'+Date.now(),name:el('expenseName').value.trim(),amount:Number(el('expenseAmount').value),date:el('expenseDate').value});saveState();e.target.reset();el('expenseDate').value=new Date().toISOString().slice(0,10);renderOperations();showToast('Đã ghi nhận chi phí.');});
+      el('reviewForm').addEventListener('submit',e=>{e.preventDefault();const movie=state.movies.find(x=>x.id===el('reviewMovie').value);state.reviews.unshift({id:'DG'+Date.now(),movieId:movie?.id,movieTitle:movie?.title||'',name:el('reviewName').value.trim(),rating:Number(el('reviewRating').value),comment:el('reviewComment').value.trim(),date:new Date().toISOString()});saveState();e.target.reset();renderOperations();showToast('Đã gửi đánh giá phim.');});
+
+      // Unit Tests
+      el('runTestsBtn').addEventListener('click', runUnitTests);
+    });
+  </script>
+</body>
+</html>
